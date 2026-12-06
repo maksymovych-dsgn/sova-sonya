@@ -21,10 +21,16 @@ CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5").strip()
 GEMINI_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip()
 GROQ_KEY = os.getenv("GROQ_API_KEY", "").strip()
-GROQ_MODEL = os.getenv("GROQ_MODEL", "qwen/qwen3.6-27b").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "").strip()  # порожньо = вибрати автоматично
+# Від кращої до запасної: спершу ті, що розуміють фото
+GROQ_PREFERRED = [
+    "qwen/qwen3.8-27b", "qwen/qwen3.6-27b", "meta-models/muse-spark-open",
+    "meta-llama/llama-4-maverick-17b-128e-instruct", "meta-llama/llama-4-scout-17b-16e-instruct",
+    "openai/gpt-oss-120b", "llama-3.3-70b-versatile",
+]
 # Порядок: Claude (якщо є ключ) → Groq (безкоштовно) → Gemini.
 PROVIDER = "claude" if ANTHROPIC_KEY else ("groq" if GROQ_KEY else "gemini")
-MODEL = {"claude": CLAUDE_MODEL, "groq": GROQ_MODEL, "gemini": GEMINI_MODEL}[PROVIDER]
+MODEL = {"claude": CLAUDE_MODEL, "groq": GROQ_MODEL or "auto", "gemini": GEMINI_MODEL}[PROVIDER]
 OPENAI_KEY = os.getenv("OPENAI_API_KEY", "").strip()  # необов'язково, для голосу
 WHISPER_SIZE = os.getenv("WHISPER_MODEL", "small").strip()
 
@@ -99,19 +105,68 @@ def to_openai_format(history: List[dict], system_text: str) -> List[dict]:
     return messages
 
 
+_groq_model: Optional[str] = None
+_groq_no_vision = False
+
+
+async def groq_model() -> str:
+    """Вибирає модель Groq з тих, що реально доступні на акаунті."""
+    global _groq_model, MODEL
+    if _groq_model:
+        return _groq_model
+    available: List[str] = []
+    try:
+        r = await http().get("https://api.groq.com/openai/v1/models",
+                             headers={"Authorization": f"Bearer {GROQ_KEY}"})
+        if r.status_code == 200:
+            available = [m["id"] for m in r.json().get("data", []) if m.get("active", True)]
+    except Exception:
+        log.warning("Не вдалося отримати список моделей Groq")
+    choice = None
+    if GROQ_MODEL and (not available or GROQ_MODEL in available):
+        choice = GROQ_MODEL
+    if not choice:
+        choice = next((m for m in GROQ_PREFERRED if m in available), None)
+    if not choice:
+        qwen = sorted([m for m in available if m.startswith("qwen/")], reverse=True)
+        choice = qwen[0] if qwen else (available[0] if available else GROQ_PREFERRED[0])
+    _groq_model = choice
+    MODEL = choice
+    log.info("Groq: використовую модель %s", choice)
+    return choice
+
+
+def _strip_images(messages: List[dict]) -> List[dict]:
+    out = []
+    for m in messages:
+        c = m["content"]
+        if isinstance(c, list):
+            texts = [p["text"] for p in c if p.get("type") == "text"]
+            had_image = any(p.get("type") == "image_url" for p in c)
+            c = ("(Дитина надіслала фото завдання, але ти не бачиш картинок — "
+                 "попроси дуже коротко переписати або сказати завдання.) " if had_image else "") + " ".join(texts)
+        out.append({"role": m["role"], "content": c})
+    return out
+
+
 async def _call_groq(history: List[dict], system_text: str) -> str:
-    payload = {
-        "model": GROQ_MODEL,
-        "messages": to_openai_format(history, system_text),
-        "max_tokens": 2500,
-        "temperature": 0.6,
-        "reasoning_format": "hidden",
-    }
+    global _groq_no_vision
+    model = await groq_model()
+    messages = to_openai_format(history, system_text)
+    if _groq_no_vision:
+        messages = _strip_images(messages)
+    payload = {"model": model, "messages": messages, "max_tokens": 2500,
+               "temperature": 0.6, "reasoning_format": "hidden"}
     headers = {"Authorization": f"Bearer {GROQ_KEY}"}
     url = "https://api.groq.com/openai/v1/chat/completions"
     r = await http().post(url, json=payload, headers=headers)
     if r.status_code == 400 and "reasoning_format" in r.text:
         payload.pop("reasoning_format")
+        r = await http().post(url, json=payload, headers=headers)
+    if r.status_code == 400 and not _groq_no_vision and "image" in r.text.lower():
+        log.warning("Модель %s не приймає фото — працюю без картинок", model)
+        _groq_no_vision = True
+        payload["messages"] = _strip_images(messages)
         r = await http().post(url, json=payload, headers=headers)
     if r.status_code != 200:
         raise RuntimeError(f"Groq {r.status_code}: {r.text[:500]}")

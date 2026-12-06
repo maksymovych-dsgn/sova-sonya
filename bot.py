@@ -227,6 +227,8 @@ async def setup_bot(app: Application) -> None:
 async def run() -> None:
     global WEBAPP_URL
     runner = await server.start_server(PORT)
+    if brain.PROVIDER == "groq":
+        await brain.groq_model()
     WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip() or await start_tunnel(PORT)
 
     app = Application.builder().token(brain.TELEGRAM_TOKEN).build()
