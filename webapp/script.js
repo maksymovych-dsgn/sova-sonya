@@ -388,11 +388,72 @@
     state.user = data.user;
   }
 
+  // ---------- Онбординг для батьків (один раз) ----------
+  const INTRO = [
+    {
+      art: `<div class="intro-art">${owl("owl--big owl--hop")}</div>`,
+      title: "Сова допомагає з домашкою, а не робить її",
+      text: "Помічник для дітей 1–4 класу. Дитина розбирається сама — а ви вільні.",
+    },
+    {
+      art: `<div class="intro-steps">
+        <div class="intro-step" style="animation-delay:.05s">${ico("camera", "ico--l")}<span><b>Фото задачі</b>Дитина сфотографує, напише або скаже</span></div>
+        <div class="intro-step" style="animation-delay:.15s">${ico("bulb", "ico--l")}<span><b>Крок за кроком</b>Сова ставить навідні питання й малює схеми — відповідь не підказує</span></div>
+        <div class="intro-step" style="animation-delay:.25s">${ico("check", "ico--l")}<span><b>Пояснення своїми словами</b>Задача зарахована, коли дитина розуміє, як її розв'язала</span></div>
+        <div class="intro-step" style="animation-delay:.35s">${ico("medal", "ico--l")}<span><b>Закріплення</b>Схожі задачі, щоб тема засіла в голові</span></div>
+      </div>`,
+      title: "Як це працює",
+      text: "",
+    },
+    {
+      art: `<div class="intro-steps">
+        <div class="intro-step">${ico("chart", "ico--l")}<span><b>Звіт для батьків</b>Що робили, що вдається, де допомогти</span></div>
+        <div class="intro-step">${ico("heart", "ico--l")}<span><b>Під кожну дитину</b>Пояснює через те, що дитина любить: ігри, тварин, космос</span></div>
+        <div class="intro-step">${ico("question", "ico--l")}<span><b>Чесно</b>Сова — штучний інтелект і зрідка може помилитися. Важливе варто перевірити</span></div>
+      </div>`,
+      title: "А ви бачите прогрес",
+      text: "",
+    },
+  ];
+
+  function intro(step) {
+    setTheme("sky");
+    const s = INTRO[step];
+    const last = step === INTRO.length - 1;
+    const sec = render(`
+      <div class="intro-top">
+        <div class="dots" style="margin:0">${INTRO.map((_, i) => `<i class="${i <= step ? "is-on" : ""}"></i>`).join("")}</div>
+        ${last ? "" : `<button class="btn btn--small" data-skip>Пропустити</button>`}
+      </div>
+      <div class="intro">
+        ${s.art}
+        <h1>${s.title}</h1>
+        ${s.text ? `<p class="lead">${s.text}</p>` : ""}
+      </div>
+      <div class="btn-row">
+        <button class="btn btn--primary btn--block" data-next>${last ? "Додати дитину" : "Далі"}</button>
+      </div>`);
+    const finish = async () => {
+      state.user.onboarded = true;
+      api("/api/onboarded", { body: {} }).catch(() => {});
+      stack.length = 0;
+      await go(profiles);
+      if (!state.children.length) go(childForm, null);
+    };
+    $("[data-next]", sec).onclick = () => { haptic.tap(); last ? finish() : replace(intro, step + 1); };
+    const skip = $("[data-skip]", sec);
+    if (skip) skip.onclick = finish;
+  }
+
   async function profiles() {
     state.child = null;
     setTheme("sky");
     await loadState().catch(showFatal);
     if (!state.avatars.length) return;
+    if (!state.user.onboarded && !state.children.length) {
+      stack.length = 0;
+      return go(intro, 0);
+    }
     if (!state.children.length) {
       const sec = render(`
         <div class="center-stack">

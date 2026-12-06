@@ -398,3 +398,16 @@ p.lead { font-size: 17px; font-weight: 700; color: var(--ink-soft); line-height:
 .viz-stress { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); font-style: normal; color: #E5484D; font-size: 26px; }
 .viz-gap { display: inline-block; width: .6em; height: .9em; margin: 0 2px; border-bottom: 3px solid var(--ink); vertical-align: -4px; background: #FFF1C2; border-radius: 4px 4px 0 0; }
 .viz-dash { color: var(--ink-soft); font-size: 22px; }
+
+/* ===== Онбординг для батьків ===== */
+.intro-top { display: flex; justify-content: space-between; align-items: center; min-height: 44px; margin-bottom: 8px; }
+.intro-top .btn--small { color: var(--ink-soft); }
+.intro { margin: auto 0; display: flex; flex-direction: column; gap: 14px; text-align: center; align-items: center; animation: rise .45s var(--ease) both; }
+.intro h1 { max-width: 330px; }
+.intro .lead { max-width: 330px; }
+.intro-art { padding: 10px 0; }
+.intro-steps { display: grid; gap: 10px; width: 100%; text-align: left; order: 2; }
+.intro-step { display: flex; align-items: center; gap: 12px; background: var(--card); border: var(--outline); box-shadow: 0 3px 0 var(--ink); border-radius: 20px; padding: 12px 14px; animation: rise .45s var(--ease) both; }
+.intro-step b { display: block; font-size: 16px; font-weight: 900; }
+.intro-step span { font-size: 14px; font-weight: 700; color: var(--ink-soft); line-height: 1.3; }
+.intro-step b { color: var(--ink); }

@@ -265,3 +265,10 @@ def test_long_session_keeps_task_and_recent_only(client):
     hist = fake_model.calls[-1]["history"]
     assert hist[0]["content"] == "УМОВА" and len(hist) <= 10 and hist[-1]["content"] == "крок 9"
     assert hist[2]["role"] == "user"
+
+
+def test_onboarding_flag(client):
+    assert call(client, "get", "/api/state")[1]["user"]["onboarded"] is False
+    assert call(client, "post", "/api/onboarded", json={})[0] == 200
+    assert call(client, "get", "/api/state")[1]["user"]["onboarded"] is True
+    assert call(client, "get", "/api/state", uid=7)[1]["user"]["onboarded"] is False

@@ -58,6 +58,9 @@ def db() -> sqlite3.Connection:
             id INTEGER PRIMARY KEY AUTOINCREMENT, child_id INTEGER, mode TEXT, grade INTEGER,
             total INTEGER, first_try INTEGER, mistakes TEXT, stars INTEGER, created TEXT);
         """)
+        ucols = {r[1] for r in conn.execute("PRAGMA table_info(users)")}
+        if "onboarded" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN onboarded INTEGER DEFAULT 0")
         cols = {r[1] for r in conn.execute("PRAGMA table_info(children)")}
         if "profile" not in cols:
             conn.execute("ALTER TABLE children ADD COLUMN profile TEXT")
@@ -192,11 +195,19 @@ async def get_state(request: web.Request) -> web.Response:
     rows = db().execute(
         "SELECT * FROM children WHERE user_id=? AND deleted=0 ORDER BY id", (request["user"]["id"],)
     ).fetchall()
+    urow = db().execute("SELECT onboarded FROM users WHERE id=?", (request["user"]["id"],)).fetchone()
     return web.json_response({
-        "user": {"first_name": request["user"].get("first_name", "")},
+        "user": {"first_name": request["user"].get("first_name", ""), "onboarded": bool(urow and urow["onboarded"])},
         "children": [child_json(r) for r in rows],
         "avatars": AVATARS,
     })
+
+
+async def mark_onboarded(request: web.Request) -> web.Response:
+    conn = db()
+    conn.execute("UPDATE users SET onboarded=1 WHERE id=?", (request["user"]["id"],))
+    conn.commit()
+    return web.json_response({"ok": True})
 
 
 def clean_child(data: dict) -> dict:
@@ -620,6 +631,7 @@ def make_app() -> web.Application:
     app.add_routes([
         web.get("/", index),
         web.get("/api/state", get_state),
+        web.post("/api/onboarded", mark_onboarded),
         web.post("/api/children", add_child),
         web.put("/api/children/{cid}", edit_child),
         web.delete("/api/children/{cid}", delete_child),

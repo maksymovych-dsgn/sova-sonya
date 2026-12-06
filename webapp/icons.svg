@@ -97,6 +97,11 @@
     <path d="M6 58 H58" stroke="#2B2838" stroke-width="3.5" stroke-linecap="round"/>
   </symbol>
 
+  <symbol id="heart" viewBox="0 0 64 64">
+    <path d="M32 56C12 42 6 31 10 21c4-10 16-11 22-2 6-9 18-8 22 2 4 10-2 21-22 35z" fill="#FF6B6B" stroke="#2B2838" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M18 22q3-5 8-4" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+  </symbol>
+
   <symbol id="back" viewBox="0 0 64 64">
     <path d="M38 14 L20 32 L38 50" fill="none" stroke="#2B2838" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
   </symbol>
