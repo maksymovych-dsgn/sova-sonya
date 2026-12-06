@@ -5,7 +5,8 @@ Telegram-бот, який не дає готових відповідей, а р
 ## Як запустити (один раз, 10 хвилин)
 
 1. **Створи бота в Telegram.** Напиши @BotFather → `/newbot` → придумай назву. Він дасть токен (довгий рядок з двокрапкою).
-2. **Візьми ключ Claude.** console.anthropic.com → API Keys → Create Key. Поповни баланс на кілька доларів.
+2. **Візьми безкоштовний ключ Gemini.** aistudio.google.com → **Get API key** → **Create API key**. Картка не потрібна.
+   (Коли з'явиться бюджет, можна вписати в `.env` ключ Claude `ANTHROPIC_API_KEY` — бот сам перейде на Claude.)
 3. **Подвійний клік на `start.command`.** Перший раз він сам усе встановить і попросить вставити токен і ключ. Вставляєш, тиснеш Enter, і бот працює, поки відкрите це вікно. Наступні запуски вже нічого не питають.
 4. **Аватарка.** У @BotFather: `/setuserpic` → вибери бота → надішли `avatar/sova-avatar-640.png`.
 
@@ -33,7 +34,7 @@ Telegram-бот, який не дає готових відповідей, а р
 1. railway.com → увійти через GitHub → **New Project** → **Deploy from GitHub repo** → вибрати `sova-sonya`.
 2. Відкрити сервіс → вкладка **Variables** → додати:
    - `TELEGRAM_BOT_TOKEN` — токен від @BotFather
-   - `ANTHROPIC_API_KEY` — ключ Claude
+   - `GEMINI_API_KEY` — безкоштовний ключ Gemini (або `ANTHROPIC_API_KEY` — ключ Claude)
    - `WHISPER_MODEL` = `base` (легша модель розпізнавання голосу, щоб вистачило пам'яті)
 3. Railway сам перезапустить бота. У вкладці **Deployments → Logs** має з'явитися «Сова Соня запущена».
 

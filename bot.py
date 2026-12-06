@@ -1,6 +1,7 @@
 """Сова Соня — Telegram-бот, що допомагає дітям 1–4 класу з домашкою.
 
-Не дає готових відповідей: веде дитину по кроках через Claude API.
+Не дає готових відповідей: веде дитину по кроках.
+Мозок — Claude (якщо є ANTHROPIC_API_KEY) або безкоштовний Gemini (GEMINI_API_KEY).
 """
 
 import asyncio
@@ -10,7 +11,6 @@ import os
 import tempfile
 from pathlib import Path
 
-from anthropic import AsyncAnthropic
 from dotenv import load_dotenv
 from telegram import BotCommand, KeyboardButton, MenuButtonCommands, ReplyKeyboardMarkup, Update
 from telegram.constants import ChatAction
@@ -27,7 +27,12 @@ load_dotenv(BASE_DIR / ".env")
 
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 ANTHROPIC_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
-MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5").strip()
+CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5").strip()
+GEMINI_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip()
+# Якщо є ключ Claude — працюємо на Claude, інакше на безкоштовному Gemini.
+PROVIDER = "claude" if ANTHROPIC_KEY else "gemini"
+MODEL = CLAUDE_MODEL if PROVIDER == "claude" else GEMINI_MODEL
 OPENAI_KEY = os.getenv("OPENAI_API_KEY", "").strip()  # необов'язково
 WHISPER_SIZE = os.getenv("WHISPER_MODEL", "small").strip()
 MAX_HISTORY = 40  # скільки останніх повідомлень пам'ятає бот в одній розмові
@@ -40,7 +45,64 @@ logging.basicConfig(
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("sova")
 
-claude = AsyncAnthropic(api_key=ANTHROPIC_KEY)
+_llm = None
+
+
+def llm():
+    """Створює клієнт потрібної моделі при першому зверненні."""
+    global _llm
+    if _llm is None:
+        if PROVIDER == "claude":
+            from anthropic import AsyncAnthropic
+
+            _llm = AsyncAnthropic(api_key=ANTHROPIC_KEY)
+        else:
+            from openai import AsyncOpenAI
+
+            _llm = AsyncOpenAI(
+                api_key=GEMINI_KEY,
+                base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+            )
+    return _llm
+
+
+def to_openai_format(history: list[dict]) -> list[dict]:
+    """Перекладає історію з формату Claude у формат, який розуміє Gemini."""
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    for msg in history:
+        content = msg["content"]
+        if isinstance(content, list):
+            parts = []
+            for block in content:
+                if block["type"] == "image":
+                    data = block["source"]["data"]
+                    parts.append({
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/jpeg;base64,{data}"},
+                    })
+                else:
+                    parts.append({"type": "text", "text": block["text"]})
+            content = parts
+        messages.append({"role": msg["role"], "content": content})
+    return messages
+
+
+async def call_model(history: list[dict]) -> str:
+    if PROVIDER == "claude":
+        response = await llm().messages.create(
+            model=CLAUDE_MODEL,
+            max_tokens=700,
+            system=SYSTEM_PROMPT,
+            messages=history,
+        )
+        return "".join(b.text for b in response.content if b.type == "text").strip()
+
+    response = await llm().chat.completions.create(
+        model=GEMINI_MODEL,
+        max_tokens=2000,  # із запасом: частину токенів модель витрачає на «подумати»
+        messages=to_openai_format(history),
+    )
+    return (response.choices[0].message.content or "").strip()
 
 # Кнопки під полем вводу (працюють однаково на Android, iPhone і в десктопі)
 BTN_NEW = "📝 Нове завдання"
@@ -81,17 +143,9 @@ async def ask_sova(chat_id: int, content) -> str:
     history[:] = trim(history)
 
     try:
-        response = await claude.messages.create(
-            model=MODEL,
-            max_tokens=700,
-            system=SYSTEM_PROMPT,
-            messages=history,
-        )
-        answer = "".join(
-            block.text for block in response.content if block.type == "text"
-        ).strip()
+        answer = await call_model(history)
     except Exception:
-        log.exception("Помилка Claude API")
+        log.exception("Помилка моделі (%s)", PROVIDER)
         history.pop()  # не зберігаємо повідомлення, на яке не вдалося відповісти
         return "Ой, у мене щось зламалось 🦉 Спробуй, будь ласка, ще раз за хвилинку."
 
@@ -243,9 +297,10 @@ async def setup_bot(app: Application) -> None:
 
 
 def main() -> None:
-    if not TELEGRAM_TOKEN or not ANTHROPIC_KEY:
+    if not TELEGRAM_TOKEN or not (ANTHROPIC_KEY or GEMINI_KEY):
         raise SystemExit(
-            "Не знайдено ключі. Відкрий файл .env і впиши TELEGRAM_BOT_TOKEN та ANTHROPIC_API_KEY."
+            "Не знайдено ключі. У файлі .env потрібен TELEGRAM_BOT_TOKEN "
+            "і GEMINI_API_KEY (безкоштовно) або ANTHROPIC_API_KEY."
         )
 
     app = Application.builder().token(TELEGRAM_TOKEN).post_init(setup_bot).build()
@@ -257,7 +312,7 @@ def main() -> None:
     app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO, on_voice))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
 
-    log.info("Сова Соня запущена, модель: %s", MODEL)
+    log.info("Сова Соня запущена, модель: %s (%s)", MODEL, PROVIDER)
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 

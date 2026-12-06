@@ -28,9 +28,9 @@ if [ -z "$(get_value TELEGRAM_BOT_TOKEN)" ]; then
   read -r -p "Встав токен бота від @BotFather і натисни Enter: " v
   set_value TELEGRAM_BOT_TOKEN "$v"
 fi
-if [ -z "$(get_value ANTHROPIC_API_KEY)" ]; then
-  read -r -p "Встав ключ Claude (console.anthropic.com → API Keys) і натисни Enter: " v
-  set_value ANTHROPIC_API_KEY "$v"
+if [ -z "$(get_value ANTHROPIC_API_KEY)" ] && [ -z "$(get_value GEMINI_API_KEY)" ]; then
+  read -r -p "Встав безкоштовний ключ Gemini (aistudio.google.com → Get API key) і натисни Enter: " v
+  set_value GEMINI_API_KEY "$v"
 fi
 chmod 600 .env
 
