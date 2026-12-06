@@ -24,13 +24,23 @@ p.write_text(text, encoding="utf-8")
 PY
 }
 
-if [ -z "$(get_value TELEGRAM_BOT_TOKEN)" ]; then
-  read -r -p "Встав токен бота від @BotFather і натисни Enter: " v
-  set_value TELEGRAM_BOT_TOKEN "$v"
-fi
-if [ -z "$(get_value ANTHROPIC_API_KEY)" ] && [ -z "$(get_value GEMINI_API_KEY)" ]; then
-  read -r -p "Встав безкоштовний ключ Gemini (aistudio.google.com → Get API key) і натисни Enter: " v
-  set_value GEMINI_API_KEY "$v"
+# Токен бота має вигляд 1234567890:AAH... — якщо в .env щось інше, питаємо заново
+token="$(get_value TELEGRAM_BOT_TOKEN)"
+until [[ "$token" =~ ^[0-9]{6,}:[A-Za-z0-9_-]{30,}$ ]]; do
+  [ -n "$token" ] && echo "Це не схоже на токен бота. Він має вигляд 1234567890:AAH... Спробуй ще раз."
+  read -r -p "Встав токен бота від @BotFather і натисни Enter: " token
+  token="$(echo "$token" | tr -d '[:space:]')"
+done
+set_value TELEGRAM_BOT_TOKEN "$token"
+
+if [ -z "$(get_value ANTHROPIC_API_KEY)" ]; then
+  key="$(get_value GEMINI_API_KEY)"
+  until [ ${#key} -ge 30 ] && [[ "$key" != *"/"* ]] && [[ "$key" != *" "* ]]; do
+    [ -n "$key" ] && echo "Це не схоже на ключ Gemini. Скопіюй його ще раз з aistudio.google.com."
+    read -r -p "Встав безкоштовний ключ Gemini (aistudio.google.com → Get API key) і натисни Enter: " key
+    key="$(echo "$key" | tr -d '[:space:]')"
+  done
+  set_value GEMINI_API_KEY "$key"
 fi
 chmod 600 .env
 
