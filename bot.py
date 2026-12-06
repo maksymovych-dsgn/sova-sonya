@@ -49,10 +49,9 @@ HELP_TEXT = (
 
 
 def keyboard() -> ReplyKeyboardMarkup:
-    rows: List[List[KeyboardButton]] = []
-    if WEBAPP_URL:
-        rows.append([KeyboardButton(BTN_APP, web_app=WebAppInfo(url=WEBAPP_URL))])
-    rows.append([KeyboardButton(BTN_NEW), KeyboardButton(BTN_HELP)])
+    # Кнопка без вшитої адреси: адреса тунелю міняється після перезапуску,
+    # тому на натискання бот щоразу надсилає свіжу кнопку відкриття.
+    rows: List[List[KeyboardButton]] = [[KeyboardButton(BTN_APP)], [KeyboardButton(BTN_NEW), KeyboardButton(BTN_HELP)]]
     return ReplyKeyboardMarkup(rows, resize_keyboard=True, is_persistent=True,
                                input_field_placeholder="Відкрий Сову або напиши завдання")
 
@@ -93,8 +92,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if WEBAPP_URL:
         await update.message.reply_text(
             "Відкривай застосунок — там профілі дітей, допомога з домашкою, тренажер і звіт для батьків 👇",
-            reply_markup=InlineKeyboardMarkup(
-                [[InlineKeyboardButton(BTN_APP, web_app=WebAppInfo(url=WEBAPP_URL))]]),
+            reply_markup=open_button(),
         )
     else:
         await send(update, "Застосунок зараз недоступний, але можна працювати тут: надішли завдання.")
@@ -105,12 +103,25 @@ async def new_task(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await send(update, "Добре, почнімо нове завдання! Напиши його, сфотографуй або скажи голосом 🦉")
 
 
+def open_button() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[InlineKeyboardButton(BTN_APP, web_app=WebAppInfo(url=WEBAPP_URL))]])
+
+
+async def open_app(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if WEBAPP_URL:
+        await update.message.reply_text("Тисни, щоб відкрити Сову 👇", reply_markup=open_button())
+    else:
+        await send(update, "Застосунок зараз недоступний, але можна працювати тут: надішли завдання.")
+
+
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await send(update, HELP_TEXT)
 
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     text = update.message.text.strip()
+    if text == BTN_APP:
+        return await open_app(update, context)
     if text == BTN_NEW:
         return await new_task(update, context)
     if text == BTN_HELP:

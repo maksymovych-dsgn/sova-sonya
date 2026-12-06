@@ -7,6 +7,7 @@ import asyncio
 import logging
 import os
 import re
+import time
 from pathlib import Path
 from typing import List, Optional
 
@@ -170,6 +171,7 @@ def _strip_images(messages: List[dict]) -> List[dict]:
 
 async def _call_groq(history: List[dict], system_text: str) -> str:
     global _groq_no_vision
+    t0 = time.monotonic()
     model = await groq_model()
     messages = to_openai_format(history, system_text)
     if _groq_no_vision:
@@ -208,7 +210,8 @@ async def _call_groq(history: List[dict], system_text: str) -> str:
     data = r.json()
     u = data.get("usage") or {}
     cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0)
-    log.info("Токени: вхід %s (з них з кешу %s), відповідь %s", u.get("prompt_tokens"), cached, u.get("completion_tokens"))
+    log.info("Токени: вхід %s (з них з кешу %s), відповідь %s · %.1f с", u.get("prompt_tokens"), cached,
+             u.get("completion_tokens"), time.monotonic() - t0)
     text = (data["choices"][0]["message"].get("content") or "")
     return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
 
