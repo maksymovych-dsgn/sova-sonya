@@ -52,9 +52,58 @@
     return esc(part).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
   }).join("");
 
+  // ---------- Звуки: синтезуються на льоту, без файлів ----------
+  const sound = {
+    ctx: null,
+    on: (() => { try { return localStorage.getItem("sova-sound") !== "off"; } catch (e) { return true; } })(),
+    init() {
+      if (this.ctx) { if (this.ctx.state === "suspended") this.ctx.resume(); return; }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    },
+    // одна нота: частота, початок (с), тривалість (с), тип хвилі, гучність, ковзання частоти
+    note(freq, at, dur, type, vol, slideTo) {
+      if (!this.on || !this.ctx) return;
+      const t0 = this.ctx.currentTime + (at || 0);
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type || "sine";
+      osc.frequency.setValueAtTime(freq, t0);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(vol || 0.08, t0 + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(gain).connect(this.ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    },
+    tap() { this.note(620, 0, 0.07, "sine", 0.05, 880); },
+    key() { this.note(520, 0, 0.05, "triangle", 0.05); },
+    ok() { this.note(784, 0, 0.12, "sine", 0.09); this.note(1175, 0.09, 0.22, "sine", 0.09); },
+    bad() { this.note(220, 0, 0.18, "triangle", 0.08, 160); },
+    send() { this.note(400, 0, 0.12, "sine", 0.05, 900); },
+    pop() { this.note(880, 0, 0.09, "sine", 0.06, 660); this.note(1320, 0.06, 0.08, "sine", 0.04); },
+    rec() { this.note(660, 0, 0.1, "sine", 0.06); this.note(990, 0.1, 0.1, "sine", 0.06); },
+    win() { [523, 659, 784, 1047, 1319].forEach((f, i) => this.note(f, i * 0.09, 0.28, "triangle", 0.07)); },
+    toggle() {
+      this.on = !this.on;
+      try { localStorage.setItem("sova-sound", this.on ? "on" : "off"); } catch (e) {}
+      if (this.on) { this.init(); this.ok(); }
+      return this.on;
+    },
+  };
+  // Браузери дозволяють звук лише після першого дотику
+  document.addEventListener("pointerdown", (e) => {
+    sound.init();
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (b.closest(".keypad")) sound.key();
+    else if (!b.matches("[data-send],[data-mic],[data-sound]")) sound.tap();
+  }, { passive: true });
+
   const haptic = {
-    ok() { try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {} },
-    bad() { try { tg.HapticFeedback.notificationOccurred("error"); } catch (e) {} },
+    ok() { sound.ok(); try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {} },
+    bad() { sound.bad(); try { tg.HapticFeedback.notificationOccurred("error"); } catch (e) {} },
     tap() { try { tg.HapticFeedback.impactOccurred("light"); } catch (e) {} },
   };
 
@@ -322,6 +371,7 @@
       <div class="topbar">
         <button class="icon-btn" data-switch aria-label="Змінити дитину" style="font-size:24px">${esc(child.avatar)}</button>
         <div class="topbar__title">${esc(child.name)}</div>
+        <button class="icon-btn" data-sound aria-label="Звук">${sound.on ? "🔊" : "🔇"}</button>
       </div>
       <div class="scene">
         <span class="scene__deco" style="right:16px;top:12px">${deco[0]}</span>
@@ -342,6 +392,11 @@
         <div class="recent__item">${r.kind === "homework" ? "📚" : "🎯"} ${esc(r.title)}
           <small>${r.kind === "drill" ? `${r.first_try}/${r.total}` : r.status === "done" ? "✅" : "…"}</small></div>`).join("")}</div>` : ""}`);
     $("[data-switch]", sec).onclick = () => { haptic.tap(); stack.length = 0; go(profiles); };
+    $("[data-sound]", sec).onclick = (e) => {
+      const on = sound.toggle();
+      e.currentTarget.textContent = on ? "🔊" : "🔇";
+      toast(on ? "Звук увімкнено" : "Звук вимкнено");
+    };
     $("[data-hw]", sec).onclick = () => { haptic.tap(); go(hwCapture, child); };
     $("[data-practice]", sec).onclick = () => {
       haptic.tap();
@@ -406,6 +461,7 @@
       this.rec = rec;
       btn.classList.add("is-rec");
       haptic.tap();
+      sound.rec();
       const stopTimer = setTimeout(() => rec.state !== "inactive" && rec.stop(), 60000);
       rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
       rec.onstop = async () => {
@@ -465,6 +521,7 @@
       e.target.textContent = "Сова читає…";
       try {
         const r = await api("/api/homework/start", { body: { child_id: child.id, text, image: photo } });
+        sound.pop();
         const first = [{ role: "user", text: text || "Ось моє завдання на фото.", photo }, { role: "assistant", text: r.reply }];
         replace(hwChat, child, r.session_id, first);
       } catch (err) {
@@ -521,12 +578,14 @@
       if (!text || busy) return;
       busy = true;
       haptic.tap();
+      sound.send();
       chat.insertAdjacentHTML("beforeend", bubble({ role: "user", text }));
       chat.insertAdjacentHTML("beforeend", `<div class="msg msg--sova" id="typing"><img class="msg__owl" src="owl.svg" alt=""><div class="msg__bubble typing"><i></i><i></i><i></i></div></div>`);
       scroll();
       try {
         const r = await api(`/api/homework/${sid}/say`, { body: { text } });
         $("#typing", chat).remove();
+        sound.pop();
         chat.insertAdjacentHTML("beforeend", bubble({ role: "assistant", text: r.reply }));
       } catch (err) {
         $("#typing", chat).remove();
@@ -559,6 +618,7 @@
   }
 
   function confetti(sec) {
+    sound.win();
     const box = document.createElement("div");
     box.className = "confetti";
     const colors = ["#FFD23F", "#FF6B6B", "#4CC9F0", "#2EC4B6", "#7B61FF", "#FF8A3D"];
