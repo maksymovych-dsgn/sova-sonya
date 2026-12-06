@@ -9,7 +9,8 @@
 - `server.py` — API мініапки (aiohttp) + SQLite `data.db`. Перевіряє initData Telegram (HMAC). Профілі дітей, знайомство,
   домашка з Совою, закріплення (задачі від Gemini), тренажер, звіт і підсумок для батьків.
 - `brain.py` — модель: Claude (ANTHROPIC_API_KEY) → Groq безкоштовно (GROQ_API_KEY, qwen/qwen3.6-27b, бачить фото) → Gemini і розпізнавання голосу (faster-whisper).
-- `prompt.md` — базова інструкція репетитора; `server.child_context()` додає ім'я, клас, інтереси, що допомагало раніше, правила асоціацій і наочності.
+- Схеми: Сова пише ```visual {json}``` (objects, base10, numberline, array, bar, column, fraction, word), `webapp/script.js` (VIZ) малює їх SVG/HTML.
+- `prompt_app.md` — коротка інструкція для мініапки; `prompt.md` — повна версія; `server.child_context()` додає ім'я, клас, інтереси, що допомагало раніше, правила асоціацій і наочності.
 - `webapp/` — мініапка: index.html + style.css + script.js, власні іконки `icons.svg`, сова `owl.svg`. Теми під інтереси: sky, blocks, space, fairy, animals, sport.
 - `start.command` — запуск на Маку: ставить бібліотеки, завантажує cloudflared, питає токен і ключ (з перевіркою формату).
 

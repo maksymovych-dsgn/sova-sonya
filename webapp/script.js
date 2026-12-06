@@ -48,7 +48,14 @@
     return many;
   };
   const md = (text) => String(text || "").split("```").map((part, i) => {
-    if (i % 2) return `<div class="visual">${esc(part.replace(/^[a-zA-Z]*\n/, "").replace(/^\n+|\n+$/g, ""))}</div>`;
+    if (i % 2) {
+      const body = part.replace(/^[a-zA-Z]*\s*\n?/, "");
+      if (/^\s*[\[{]/.test(body)) {
+        const html = renderVisual(body);
+        if (html) return html;
+      }
+      return `<div class="visual">${esc(body.replace(/^\n+|\n+$/g, ""))}</div>`;
+    }
     return esc(part).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
   }).join("");
 
@@ -113,6 +120,156 @@
     });
   }
   window.addEventListener("resize", () => fitVisuals(document));
+
+
+  // =====================================================================
+  // ІЛЮСТРОВАНІ СХЕМИ (Сова описує їх кодом ```visual {...}```, а тут малюємо)
+  // =====================================================================
+  const INK = "#2B2838";
+  const ITEMS = {
+    block: `<rect x="5" y="5" width="30" height="30" rx="5" fill="#7BC74D" stroke="${INK}" stroke-width="2.5"/><rect x="5" y="5" width="30" height="11" rx="5" fill="#5FA83A"/><rect x="11" y="21" width="6" height="6" rx="1.5" fill="#9AD873"/><rect x="23" y="25" width="5" height="5" rx="1.5" fill="#4E8F2E"/><rect x="5" y="5" width="30" height="30" rx="5" fill="none" stroke="${INK}" stroke-width="2.5"/>`,
+    apple: `<path d="M20 12c-6-4-14-1-14 9 0 9 6 15 10 15 2 0 3-1 4-1s2 1 4 1c4 0 10-6 10-15 0-10-8-13-14-9z" fill="#FF6B6B" stroke="${INK}" stroke-width="2.5"/><path d="M20 12c0-4 2-7 5-8" stroke="${INK}" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M22 8c3-3 7-2 8 0-3 2-6 2-8 0z" fill="#2EC4B6" stroke="${INK}" stroke-width="1.8"/><ellipse cx="13" cy="20" rx="2.5" ry="4" fill="#fff" opacity=".6"/>`,
+    candy: `<path d="M6 13l5 7-5 7zM34 13l-5 7 5 7z" fill="#FFD23F" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/><circle cx="20" cy="20" r="10" fill="#FF7AB8" stroke="${INK}" stroke-width="2.5"/><path d="M14 16q6 4 12 0M14 24q6-4 12 0" stroke="#fff" stroke-width="2" fill="none"/>`,
+    star: `<path d="M20 4l4.7 10 10.8 1.3-8 7.4 2.2 10.8L20 28l-9.7 5.5 2.2-10.8-8-7.4 10.8-1.3z" fill="#FFD23F" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>`,
+    coin: `<circle cx="20" cy="20" r="15" fill="#FFC93C" stroke="${INK}" stroke-width="2.5"/><circle cx="20" cy="20" r="10" fill="none" stroke="#E0A400" stroke-width="2"/><text x="20" y="25" font-size="13" font-weight="900" text-anchor="middle" fill="#B07800">₴</text>`,
+    ball: `<circle cx="20" cy="20" r="15" fill="#fff" stroke="${INK}" stroke-width="2.5"/><path d="M20 12l6 4-2 7h-8l-2-7z" fill="${INK}"/><path d="M20 12V5M26 16l7-3M24 23l4 7M16 23l-4 7M14 16l-7-3" stroke="${INK}" stroke-width="2"/>`,
+    flower: `<g stroke="${INK}" stroke-width="2"><circle cx="20" cy="10" r="6" fill="#FF9ECF"/><circle cx="30" cy="18" r="6" fill="#FF9ECF"/><circle cx="26" cy="30" r="6" fill="#FF9ECF"/><circle cx="14" cy="30" r="6" fill="#FF9ECF"/><circle cx="10" cy="18" r="6" fill="#FF9ECF"/><circle cx="20" cy="21" r="5.5" fill="#FFD23F"/></g>`,
+    heart: `<path d="M20 34C8 26 4 19 6.5 13 9 7 16 7 20 13c4-6 11-6 13.5 0C36 19 32 26 20 34z" fill="#FF6B6B" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>`,
+    fish: `<path d="M6 20c6-9 18-10 24 0-6 10-18 9-24 0z" fill="#4CC9F0" stroke="${INK}" stroke-width="2.5"/><path d="M30 20l7-7v14z" fill="#4CC9F0" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/><circle cx="13" cy="18" r="2" fill="${INK}"/>`,
+    carrot: `<path d="M12 12l18 4L14 34z" fill="#FF8A3D" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/><path d="M12 12l-5-6M12 12l-1-8M12 12l-7-1" stroke="#2EC4B6" stroke-width="3" stroke-linecap="round"/>`,
+  };
+  const itemSvg = (name, crossed, i) => `<svg class="viz-item${crossed ? " is-crossed" : ""}" viewBox="0 0 40 40" style="animation-delay:${Math.min(i, 40) * 18}ms">${ITEMS[name] || ITEMS.block}${crossed ? `<path d="M8 8L32 32M32 8L8 32" stroke="#E5484D" stroke-width="4.5" stroke-linecap="round"/>` : ""}</svg>`;
+  const q = (v) => (v === "?" || v === null || v === undefined || v === "") ? `<span class="viz-q">?</span>` : esc(v);
+  const num = (v) => Number.isFinite(+v) ? +v : null;
+
+  const VIZ = {
+    objects(v) {
+      const groups = (v.groups || []).map((n) => Math.max(0, Math.min(+n || 0, 40))).slice(0, 4);
+      let crossed = Math.max(0, Math.min(+v.crossed || 0, 40));
+      let k = 0;
+      const ops = v.op ? [].concat(v.op) : [];
+      const html = groups.map((n, gi) => {
+        const items = [];
+        for (let i = 0; i < n; i++) {
+          const isCrossed = gi === groups.length - 1 && i >= n - crossed;
+          items.push(itemSvg(v.item, isCrossed, k++));
+        }
+        const rows = [];
+        for (let r = 0; r < items.length; r += 10) rows.push(`<span class="viz-ten">${items.slice(r, r + 10).join("")}</span>`);
+        const op = gi < groups.length - 1 ? `<span class="viz-op">${esc(ops[gi] || "+")}</span>` : "";
+        return `<span class="viz-group${n > 5 ? " viz-group--wide" : ""}">${rows.join("")}</span>${op}`;
+      }).join("");
+      return `<div class="viz-objects">${html}</div>`;
+    },
+    base10(v) {
+      const n = Math.max(0, Math.min(+v.number || 0, 999));
+      const h = Math.floor(n / 100), t = Math.floor((n % 100) / 10), o = n % 10;
+      const ct = Math.min(+((v.crossed || {}).tens) || 0, t), co = Math.min(+((v.crossed || {}).ones) || 0, o);
+      let i = 0;
+      const rod = (x) => `<svg class="viz-rod${x ? " is-crossed" : ""}" viewBox="0 0 16 100" style="animation-delay:${i++ * 40}ms"><rect x="2" y="2" width="12" height="96" rx="3" fill="#2EC4B6" stroke="${INK}" stroke-width="2.5"/>${Array.from({ length: 9 }, (_, j) => `<path d="M2 ${11.6 + j * 9.6}H14" stroke="${INK}" stroke-width="1.2" opacity=".5"/>`).join("")}${x ? `<path d="M0 30L16 70M16 30L0 70" stroke="#E5484D" stroke-width="3.5" stroke-linecap="round"/>` : ""}</svg>`;
+      const cube = (x) => `<svg class="viz-cube${x ? " is-crossed" : ""}" viewBox="0 0 16 16" style="animation-delay:${i++ * 40}ms"><rect x="1.5" y="1.5" width="13" height="13" rx="3" fill="#FFD23F" stroke="${INK}" stroke-width="2.2"/>${x ? `<path d="M2 2L14 14M14 2L2 14" stroke="#E5484D" stroke-width="2.6" stroke-linecap="round"/>` : ""}</svg>`;
+      const flat = `<svg class="viz-flat" viewBox="0 0 60 60"><rect x="2" y="2" width="56" height="56" rx="4" fill="#7B61FF" stroke="${INK}" stroke-width="2.5"/>${Array.from({ length: 9 }, (_, j) => `<path d="M${7.6 + j * 5.6} 2V58M2 ${7.6 + j * 5.6}H58" stroke="#fff" stroke-width=".8" opacity=".5"/>`).join("")}</svg>`;
+      return `<div class="viz-base10">
+        ${h ? `<div class="viz-col"><div class="viz-pieces">${flat.repeat(h)}</div><div class="viz-cap">сотні</div></div>` : ""}
+        <div class="viz-col"><div class="viz-pieces">${Array.from({ length: t }, (_, j) => rod(j >= t - ct)).join("")}</div><div class="viz-cap">десятки</div></div>
+        <div class="viz-col"><div class="viz-pieces viz-pieces--ones">${Array.from({ length: o }, (_, j) => cube(j >= o - co)).join("")}</div><div class="viz-cap">одиниці</div></div>
+      </div>`;
+    },
+    numberline(v) {
+      let from = num(v.from) ?? 0, to = num(v.to) ?? 20;
+      if (to <= from) to = from + 10;
+      const span = to - from;
+      const step = span <= 20 ? 1 : span <= 50 ? 5 : 10;
+      const labelEvery = span <= 10 ? 1 : span <= 20 ? 2 : step;
+      const W = 320, pad = 16, x = (n) => pad + ((n - from) / span) * (W - pad * 2);
+      let pos = num(v.start) ?? from;
+      const jumps = (v.jumps || []).slice(0, 4).map((j) => {
+        const a = pos, b = pos + (+j || 0); pos = b;
+        const mid = (x(a) + x(b)) / 2, hgt = Math.min(36, 14 + Math.abs(x(b) - x(a)) / 4);
+        return `<path class="viz-jump" d="M${x(a)} 56 Q${mid} ${56 - hgt * 2} ${x(b)} 56" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-linecap="round" marker-end="url(#arr)"/>
+          <text x="${mid}" y="${52 - hgt}" text-anchor="middle" class="viz-jl">${j > 0 ? "+" : "−"}${Math.abs(j)}</text>`;
+      }).join("");
+      const ticks = [];
+      for (let n = from; n <= to; n += step) {
+        const showLabel = (n - from) % labelEvery === 0 || n === num(v.start);
+        ticks.push(`<path d="M${x(n)} ${showLabel ? 48 : 51}V${showLabel ? 64 : 61}" stroke="${INK}" stroke-width="2"/>${showLabel ? `<text x="${x(n)}" y="81" text-anchor="middle" class="viz-tl">${n}</text>` : ""}`);
+      }
+      const end = num(v.start) !== null && (v.jumps || []).length ? `<circle cx="${x(pos)}" cy="56" r="9" fill="#FFD23F" stroke="${INK}" stroke-width="2.5"/><text x="${x(pos)}" y="61" text-anchor="middle" class="viz-tl" style="font-weight:900">?</text>` : "";
+      const st = num(v.start) !== null ? `<circle cx="${x(num(v.start))}" cy="56" r="7" fill="#2EC4B6" stroke="${INK}" stroke-width="2.5"/>` : "";
+      return `<svg class="viz-svg" viewBox="0 0 ${W} 86"><defs><marker id="arr" markerWidth="8" markerHeight="8" refX="5" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#FF8A3D"/></marker></defs>
+        <path d="M${pad - 8} 56H${W - pad + 8}" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>${ticks.join("")}${jumps}${st}${end}</svg>`;
+    },
+    array(v) {
+      const rows = Math.max(1, Math.min(+v.rows || 1, 10)), cols = Math.max(1, Math.min(+v.cols || 1, 10));
+      let k = 0;
+      return `<div class="viz-array" style="grid-template-columns:repeat(${cols},1fr)">${Array.from({ length: rows * cols }, () => itemSvg(v.item || "star", false, k++)).join("")}</div>
+        <div class="viz-cap">${rows} ${plural(rows, "ряд", "ряди", "рядів")} по ${cols}</div>`;
+    },
+    bar(v) {
+      const parts = (v.parts || []).slice(0, 5);
+      const nums = parts.map(num);
+      const total = nums.every((n) => n !== null) ? nums.reduce((a, b) => a + b, 0) : null;
+      return `<div class="viz-bar">
+        <div class="viz-bar__whole"><span>${q(v.whole)}</span></div>
+        <div class="viz-bar__row">${parts.map((p, i) => `<div class="viz-bar__part ${p === "?" ? "is-q" : ""}" style="flex:${total && nums[i] ? nums[i] : 1}">${q(p)}</div>`).join("")}</div>
+        ${v.label ? `<div class="viz-cap">${esc(v.label)}</div>` : ""}</div>`;
+    },
+    column(v) {
+      const a = String(v.a || ""), b = String(v.b || ""), op = esc(v.op || "+");
+      const na = +a, nb = +b;
+      let resLen = Math.max(a.length, b.length);
+      if (Number.isFinite(na) && Number.isFinite(nb)) {
+        const r = op === "+" ? na + nb : op === "×" ? na * nb : Math.abs(na - nb);
+        resLen = Math.max(resLen, String(Math.round(r)).length);
+      }
+      const w = Math.min(resLen, 6);
+      const cls = (i, len) => ["viz-o", "viz-d", "viz-s", "viz-t"][len - 1 - i] || "";
+      const row = (str) => {
+        const padded = str.padStart(w, " ");
+        return padded.split("").map((ch, i) => `<span class="viz-cell ${ch === " " ? "" : cls(i, w)}">${ch === " " ? "" : esc(ch)}</span>`).join("");
+      };
+      const heads = ["од", "дес", "сот", "тис"].slice(0, w).reverse().map((h) => `<span class="viz-cell viz-head">${h}</span>`).join("");
+      return `<div class="viz-column" style="grid-template-columns:28px repeat(${w}, 34px)">
+        <span></span>${heads}
+        <span></span>${row(a)}
+        <span class="viz-cell viz-sign">${op}</span>${row(b)}
+        <span class="viz-line" style="grid-column:1 / span ${w + 1}"></span>
+        <span></span>${Array.from({ length: w }, () => `<span class="viz-cell viz-blank">?</span>`).join("")}
+      </div>`;
+    },
+    fraction(v) {
+      const n = Math.max(1, Math.min(+v.parts || 2, 12)), k = Math.max(0, Math.min(+v.shaded || 0, n));
+      if (v.shape === "bar") {
+        return `<div class="viz-frbar">${Array.from({ length: n }, (_, i) => `<span class="${i < k ? "is-on" : ""}"></span>`).join("")}</div>`;
+      }
+      const r = 40, c = 46;
+      const slices = Array.from({ length: n }, (_, i) => {
+        const a0 = (i / n) * 2 * Math.PI - Math.PI / 2, a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2;
+        const p = `M${c} ${c}L${c + r * Math.cos(a0)} ${c + r * Math.sin(a0)}A${r} ${r} 0 ${n === 1 ? 1 : 0} 1 ${c + r * Math.cos(a1)} ${c + r * Math.sin(a1)}Z`;
+        return `<path d="${p}" fill="${i < k ? "#FF8A3D" : "#FFF6E0"}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>`;
+      }).join("");
+      return `<svg class="viz-svg viz-pie" viewBox="0 0 92 92">${n === 1 ? `<circle cx="${c}" cy="${c}" r="${r}" fill="${k ? "#FF8A3D" : "#FFF6E0"}" stroke="${INK}" stroke-width="2.5"/>` : slices}</svg>`;
+    },
+    word(v) {
+      const parts = (v.syllables || []).slice(0, 8);
+      const stress = num(v.stress);
+      return `<div class="viz-word">${parts.map((p, i) => `<span class="viz-syl viz-syl--${i % 3}">${i === stress ? '<i class="viz-stress">´</i>' : ""}${esc(p).replace(/_/g, '<b class="viz-gap"></b>')}</span>`).join('<span class="viz-dash">-</span>')}</div>`;
+    },
+  };
+
+  function renderVisual(raw) {
+    let spec;
+    try { spec = JSON.parse(raw.trim()); } catch (e) { return null; }
+    const list = Array.isArray(spec) ? spec : [spec];
+    const out = list.slice(0, 3).map((v) => {
+      const fn = v && VIZ[v.type];
+      if (!fn) return "";
+      try {
+        return `<div class="viz">${v.title ? `<div class="viz-title">${esc(v.title)}</div>` : ""}${fn(v)}</div>`;
+      } catch (e) { return ""; }
+    }).join("");
+    return out || null;
+  }
 
   const haptic = {
     ok() { sound.ok(); try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {} },
