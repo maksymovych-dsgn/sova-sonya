@@ -1,0 +1,923 @@
+/* Сова Соня — мініапка для дітей 1–4 класу і їхніх батьків */
+(function () {
+  "use strict";
+
+  const tg = window.Telegram && window.Telegram.WebApp;
+  const app = document.getElementById("app");
+  const state = { children: [], avatars: [], user: null, child: null };
+
+  // ---------- Довідники ----------
+  const THEMES = {
+    sky: ["☁️", "🎈", "⭐", "🌈"],
+    blocks: ["🧱", "💎", "🌳", "⛏️"],
+    space: ["🪐", "⭐", "🌙", "☄️"],
+    fairy: ["✨", "🌸", "👑", "🦋"],
+    animals: ["🐾", "🍀", "🦔", "🐞"],
+    sport: ["⚽", "🏅", "🏀", "👟"],
+  };
+  const LIKES = [
+    { id: "blocks", emoji: "🧱", label: "Ігри з кубиками й будуванням", theme: "blocks" },
+    { id: "space", emoji: "🚀", label: "Космос", theme: "space" },
+    { id: "fairy", emoji: "🦄", label: "Казки й чарівництво", theme: "fairy" },
+    { id: "animals", emoji: "🐾", label: "Тварини", theme: "animals" },
+    { id: "sport", emoji: "⚽", label: "Спорт", theme: "sport" },
+    { id: "draw", emoji: "🎨", label: "Малювати", theme: "fairy" },
+    { id: "cars", emoji: "🚗", label: "Машинки", theme: "sky" },
+    { id: "music", emoji: "🎵", label: "Музика й танці", theme: "fairy" },
+  ];
+  const GAMES = ["Майнкрафт", "Роблокс", "Лего", "Покемони", "Футбол", "Принцеси"];
+  const STYLES = [
+    { emoji: "🖼️", label: "Коли показують малюнком" },
+    { emoji: "📖", label: "Коли розповідають історію" },
+    { emoji: "🪜", label: "Коли пояснюють крок за кроком" },
+    { emoji: "🎲", label: "Коли це як гра" },
+  ];
+
+  // ---------- Дрібні помічники ----------
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const ico = (name, cls) => `<svg class="ico ${cls || ""}" aria-hidden="true"><use href="icons.svg#${name}"></use></svg>`;
+  const owl = (cls) => `<img class="owl ${cls || ""}" src="owl.svg" alt="">`;
+  const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const plural = (n, one, few, many) => {
+    const m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return one;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+    return many;
+  };
+  const md = (text) => String(text || "").split("```").map((part, i) => {
+    if (i % 2) return `<div class="visual">${esc(part.replace(/^[a-zA-Z]*\n/, "").replace(/^\n+|\n+$/g, ""))}</div>`;
+    return esc(part).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
+  }).join("");
+
+  const haptic = {
+    ok() { try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {} },
+    bad() { try { tg.HapticFeedback.notificationOccurred("error"); } catch (e) {} },
+    tap() { try { tg.HapticFeedback.impactOccurred("light"); } catch (e) {} },
+  };
+
+  let toastTimer;
+  function toast(text) {
+    const t = $("#toast");
+    t.textContent = text;
+    t.classList.add("is-on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("is-on"), 2800);
+  }
+
+  function confirmAsk(text) {
+    return new Promise((resolve) => {
+      if (tg && tg.showConfirm) {
+        try { tg.showConfirm(text, (ok) => resolve(!!ok)); return; } catch (e) {}
+      }
+      resolve(window.confirm(text));
+    });
+  }
+
+  // ---------- API ----------
+  async function api(path, opts) {
+    opts = opts || {};
+    const headers = { "X-Init-Data": (tg && tg.initData) || "" };
+    let body = opts.body;
+    if (body && !(body instanceof FormData)) {
+      headers["Content-Type"] = "application/json";
+      body = JSON.stringify(body);
+    }
+    let res;
+    try {
+      res = await fetch(path, { method: opts.method || (body ? "POST" : "GET"), headers, body });
+    } catch (e) {
+      throw new Error("Немає зв'язку з Совою. Перевір інтернет.");
+    }
+    let data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok) {
+      const err = new Error(data.error || "Щось пішло не так. Спробуй ще раз.");
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  // ---------- Тема і прикраси ----------
+  function setTheme(theme) {
+    theme = THEMES[theme] ? theme : "sky";
+    document.body.dataset.theme = theme;
+    const decor = $("#decor");
+    decor.innerHTML = THEMES[theme].map((e, i) =>
+      `<span style="left:${[6, 80, 14, 72, 44][i % 5]}%;top:${[12, 22, 62, 74, 40][i % 5]}%;animation-delay:${i * 1.7}s">${e}</span>`
+    ).join("");
+    try { tg.setHeaderColor(getComputedStyle(document.body).getPropertyValue("--bg1").trim()); } catch (e) {}
+    try { tg.setBackgroundColor(getComputedStyle(document.body).getPropertyValue("--bg2").trim()); } catch (e) {}
+  }
+  const themeOf = (child) => (child && child.profile && child.profile.theme) || "sky";
+
+  // ---------- Навігація ----------
+  const stack = [];
+  function render(html, opts) {
+    opts = opts || {};
+    const sec = document.createElement("section");
+    sec.className = "screen is-active" + (opts.chat ? " screen--chat" : "");
+    sec.innerHTML = html;
+    app.innerHTML = "";
+    app.appendChild(sec);
+    window.scrollTo(0, 0);
+    return sec;
+  }
+  function go(fn, ...args) {
+    stack.push({ fn, args });
+    updateBack();
+    return fn(...args);
+  }
+  function replace(fn, ...args) {
+    stack.pop();
+    return go(fn, ...args);
+  }
+  function back() {
+    if (stack.length <= 1) return;
+    stack.pop();
+    const top = stack[stack.length - 1];
+    updateBack();
+    top.fn(...top.args);
+  }
+  function home() {
+    stack.length = 0;
+    return state.child ? go(childHome, state.child) : go(profiles);
+  }
+  function updateBack() {
+    if (!tg || !tg.BackButton) return;
+    try { stack.length > 1 ? tg.BackButton.show() : tg.BackButton.hide(); } catch (e) {}
+  }
+  const topbar = (title, right) => `
+    <div class="topbar">
+      <button class="icon-btn" data-act="back" aria-label="Назад">${ico("back")}</button>
+      <div class="topbar__title">${title}</div>${right || ""}
+    </div>`;
+  app.addEventListener("click", (e) => {
+    if (e.target.closest("[data-act=back]")) { haptic.tap(); back(); }
+  });
+
+  // =====================================================================
+  // ПРОФІЛІ
+  // =====================================================================
+  async function loadState() {
+    const data = await api("/api/state");
+    state.children = data.children;
+    state.avatars = data.avatars;
+    state.user = data.user;
+  }
+
+  async function profiles() {
+    state.child = null;
+    setTheme("sky");
+    await loadState().catch(showFatal);
+    if (!state.avatars.length) return;
+    if (!state.children.length) {
+      const sec = render(`
+        <div class="center-stack">
+          ${owl("owl--big owl--hop")}
+          <h1>Привіт! Я Сова Соня</h1>
+          <p class="lead">Допомагаю дітям 1–4 класу з домашкою: пояснюю так, щоб дитина зрозуміла сама, а не списала.</p>
+        </div>
+        <div class="btn-row"><button class="btn btn--primary btn--block" data-add>Додати дитину</button></div>`);
+      $("[data-add]", sec).onclick = () => go(childForm, null);
+      return;
+    }
+    const sec = render(`
+      <div class="hello">${owl("owl--float")}<div class="speech">Хто сьогодні вчиться?</div></div>
+      <div class="grid">
+        ${state.children.map((c, i) => `
+          <button class="kid" data-kid="${c.id}" style="animation-delay:${i * 0.05}s">
+            <span class="kid__avatar">${esc(c.avatar)}</span>
+            <span><span class="kid__name">${esc(c.name)}</span>
+              <div class="kid__meta">${c.grade} клас · ⭐ ${c.stars}${c.streak ? " · 🔥 " + c.streak : ""}</div></span>
+            <span class="kid__go">›</span>
+          </button>`).join("")}
+        <button class="kid kid--add" data-add><span class="kid__avatar">${ico("plus", "ico--l")}</span><span class="kid__name">Додати дитину</span></button>
+      </div>
+      <button class="parent-banner" data-parents>${ico("home", "ico--l")}<span>Для батьків<div class="kid__meta">Прогрес, звіти, налаштування</div></span><span class="kid__go">›</span></button>`);
+    $$("[data-kid]", sec).forEach((b) => b.onclick = () => {
+      haptic.tap();
+      const child = state.children.find((c) => c.id === +b.dataset.kid);
+      state.child = child;
+      child.profile ? go(childHome, child) : go(onboarding, child, 0, {});
+    });
+    $("[data-add]", sec).onclick = () => go(childForm, null);
+    $("[data-parents]", sec).onclick = () => go(parents);
+  }
+
+  function childForm(child) {
+    setTheme(themeOf(child));
+    const f = { name: child ? child.name : "", grade: child ? child.grade : 0, avatar: child ? child.avatar : state.avatars[0] };
+    const sec = render(`
+      ${topbar(child ? "Змінити профіль" : "Нова дитина")}
+      <div class="field"><label for="f-name">Як звати?</label>
+        <input class="input" id="f-name" maxlength="30" placeholder="Ім'я" value="${esc(f.name)}" autocomplete="off"></div>
+      <div class="field"><label>Клас</label>
+        <div class="choices">${[1, 2, 3, 4].map((g) => `<button class="choice choice--grade ${f.grade === g ? "is-on" : ""}" data-grade="${g}">${g}</button>`).join("")}</div></div>
+      <div class="field"><label>Хто ти сьогодні?</label>
+        <div class="choices">${state.avatars.map((a) => `<button class="choice choice--avatar ${f.avatar === a ? "is-on" : ""}" data-avatar="${a}">${a}</button>`).join("")}</div></div>
+      <div class="btn-row"><button class="btn btn--primary btn--block" data-save>${child ? "Зберегти" : "Далі"}</button></div>`);
+    $$("[data-grade]", sec).forEach((b) => b.onclick = () => {
+      f.grade = +b.dataset.grade; haptic.tap();
+      $$("[data-grade]", sec).forEach((x) => x.classList.toggle("is-on", x === b));
+    });
+    $$("[data-avatar]", sec).forEach((b) => b.onclick = () => {
+      f.avatar = b.dataset.avatar; haptic.tap();
+      $$("[data-avatar]", sec).forEach((x) => x.classList.toggle("is-on", x === b));
+    });
+    $("[data-save]", sec).onclick = async (e) => {
+      f.name = $("#f-name", sec).value.trim();
+      if (!f.name) return toast("Напиши ім'я");
+      if (!f.grade) return toast("Вибери клас");
+      e.target.disabled = true;
+      try {
+        const saved = await api(child ? `/api/children/${child.id}` : "/api/children", { method: child ? "PUT" : "POST", body: f });
+        state.child = saved;
+        haptic.ok();
+        if (child) { toast("Збережено"); back(); } else { stack.pop(); go(onboarding, saved, 0, {}); }
+      } catch (err) { toast(err.message); e.target.disabled = false; }
+    };
+  }
+
+  // ---------- Знайомство: 3 питання ----------
+  function onboarding(child, step, answers) {
+    setTheme(answers.theme || themeOf(child));
+    const dots = `<div class="dots">${[0, 1, 2].map((i) => `<i class="${i <= step ? "is-on" : ""}"></i>`).join("")}</div>`;
+    const name = esc(child.name);
+    const next = (patch) => { Object.assign(answers, patch); haptic.tap(); replace(onboarding, child, step + 1, answers); };
+
+    if (step === 0) {
+      const chosen = new Set(answers.likes || []);
+      const sec = render(`
+        ${topbar("Знайомство")}${dots}
+        <div class="hello">${owl("owl--float")}<div class="speech">Привіт, ${name}! Що ти любиш найбільше? Можна кілька.</div></div>
+        <div class="choices">${LIKES.map((l) => `
+          <button class="choice choice--big ${chosen.has(l.label) ? "is-on" : ""}" data-like="${l.id}">
+            <span class="choice__emoji">${l.emoji}</span>${l.label}</button>`).join("")}</div>
+        <div class="btn-row"><button class="btn btn--primary btn--block" data-next>Далі</button></div>`);
+      $$("[data-like]", sec).forEach((b) => b.onclick = () => {
+        const like = LIKES.find((l) => l.id === b.dataset.like);
+        chosen.has(like.label) ? chosen.delete(like.label) : chosen.add(like.label);
+        b.classList.toggle("is-on");
+        haptic.tap();
+        const first = LIKES.find((l) => chosen.has(l.label));
+        setTheme(first ? first.theme : "sky");
+      });
+      $("[data-next]", sec).onclick = () => {
+        if (!chosen.size) return toast("Вибери хоча б одне 🙂");
+        const first = LIKES.find((l) => chosen.has(l.label));
+        next({ likes: Array.from(chosen), theme: first.theme });
+      };
+    } else if (step === 1) {
+      const sec = render(`
+        ${topbar("Знайомство")}${dots}
+        <div class="hello">${owl("owl--float")}<div class="speech">Яка твоя улюблена гра, мультик чи книжка?</div></div>
+        <div class="choices" style="margin-bottom:14px">${GAMES.map((g) => `<button class="choice" data-game="${g}">${g}</button>`).join("")}</div>
+        <input class="input" id="f-game" maxlength="60" placeholder="Або напиши свою" value="${esc(answers.favorite_game || "")}">
+        <div class="btn-row"><button class="btn btn--primary btn--block" data-next>Далі</button>
+          <button class="btn btn--ghost btn--block" data-skip>Пропустити</button></div>`);
+      $$("[data-game]", sec).forEach((b) => b.onclick = () => {
+        $("#f-game", sec).value = b.dataset.game;
+        $$("[data-game]", sec).forEach((x) => x.classList.toggle("is-on", x === b));
+        haptic.tap();
+      });
+      $("[data-next]", sec).onclick = () => next({ favorite_game: $("#f-game", sec).value.trim() });
+      $("[data-skip]", sec).onclick = () => next({ favorite_game: "" });
+    } else if (step === 2) {
+      const sec = render(`
+        ${topbar("Знайомство")}${dots}
+        <div class="hello">${owl("owl--float")}<div class="speech">А як тобі легше зрозуміти щось нове?</div></div>
+        <div class="choices">${STYLES.map((s, i) => `
+          <button class="choice choice--big" data-style="${i}"><span class="choice__emoji">${s.emoji}</span>${s.label}</button>`).join("")}</div>`);
+      $$("[data-style]", sec).forEach((b) => b.onclick = async () => {
+        b.classList.add("is-on");
+        haptic.ok();
+        answers.learn_style = STYLES[+b.dataset.style].label;
+        try {
+          const saved = await api(`/api/children/${child.id}/profile`, { method: "PUT", body: answers });
+          state.child = saved;
+          stack.length = 0;
+          go(childHome, saved, true);
+        } catch (err) { toast(err.message); }
+      });
+    }
+  }
+
+  // =====================================================================
+  // ДОМАШНІЙ ЕКРАН ДИТИНИ
+  // =====================================================================
+  async function childHome(child, firstTime) {
+    setTheme(themeOf(child));
+    let data;
+    try { data = await api(`/api/children/${child.id}/home`); } catch (err) { return showFatal(err); }
+    child = state.child = data.child;
+    const deco = THEMES[themeOf(child)];
+    const greet = firstTime ? `Тепер я знаю тебе краще, ${esc(child.name)}! Почнемо?`
+      : pick([`Привіт, ${esc(child.name)}! Що робимо сьогодні?`, `${esc(child.name)}, я вже чекала! 🦉`, `Готові до пригод, ${esc(child.name)}?`]);
+    const pending = child.practice_pending;
+    const sec = render(`
+      <div class="topbar">
+        <button class="icon-btn" data-switch aria-label="Змінити дитину" style="font-size:24px">${esc(child.avatar)}</button>
+        <div class="topbar__title">${esc(child.name)}</div>
+      </div>
+      <div class="scene">
+        <span class="scene__deco" style="right:16px;top:12px">${deco[0]}</span>
+        <span class="scene__deco" style="right:64px;top:46px;font-size:20px">${deco[1]}</span>
+        ${owl("owl--float")}<div class="speech">${greet}</div>
+      </div>
+      <div class="stats" style="margin-top:14px">
+        <div class="stat">${ico("star", "ico--l")}<div><div class="stat__value">${child.stars}</div><div class="stat__label">${plural(child.stars, "зірка", "зірки", "зірок")}</div></div></div>
+        <div class="stat">${ico("fire", "ico--l")}<div><div class="stat__value">${child.streak}</div><div class="stat__label">${plural(child.streak, "день", "дні", "днів")} поспіль</div></div></div>
+      </div>
+      ${data.open_session ? `<button class="parent-banner" data-continue="${data.open_session.id}">${ico("book", "ico--l")}<span>Продовжити домашку<div class="kid__meta">Ми ще не закінчили</div></span><span class="kid__go">›</span></button>` : ""}
+      <div class="grid grid--2" style="margin-top:16px">
+        <button class="action action--main" data-hw>${ico("camera", "ico--xl")}<span class="action__title">Допомога з домашкою</span><span class="action__sub">Сфотографуй завдання — розберемо разом</span></button>
+        <button class="action action--b" data-practice style="animation-delay:.05s">${pending ? `<span class="badge">${pending}</span>` : ""}${ico("medal", "ico--xl")}<span class="action__title">Закріпити</span><span class="action__sub">${pending ? "Задачі від Сови" : "Після домашки"}</span></button>
+        <button class="action action--c" data-drill style="animation-delay:.1s">${ico("target", "ico--xl")}<span class="action__title">Тренажер</span><span class="action__sub">Швидкий рахунок</span></button>
+      </div>
+      ${data.recent.length ? `<h2>Нещодавно</h2><div class="recent">${data.recent.slice(0, 3).map((r) => `
+        <div class="recent__item">${r.kind === "homework" ? "📚" : "🎯"} ${esc(r.title)}
+          <small>${r.kind === "drill" ? `${r.first_try}/${r.total}` : r.status === "done" ? "✅" : "…"}</small></div>`).join("")}</div>` : ""}`);
+    $("[data-switch]", sec).onclick = () => { haptic.tap(); stack.length = 0; go(profiles); };
+    $("[data-hw]", sec).onclick = () => { haptic.tap(); go(hwCapture, child); };
+    $("[data-practice]", sec).onclick = () => {
+      haptic.tap();
+      pending ? go(practice, child) : toast("Спочатку зроби домашку з Совою — і тут з'являться схожі задачі 🦉");
+    };
+    $("[data-drill]", sec).onclick = () => { haptic.tap(); go(drillMenu, child); };
+    const cont = $("[data-continue]", sec);
+    if (cont) cont.onclick = () => go(hwChat, child, +cont.dataset.continue, null);
+  }
+
+  // =====================================================================
+  // ДОМАШКА З СОВОЮ
+  // =====================================================================
+  function readImage(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = reject;
+        img.onload = () => {
+          const max = 1400;
+          const k = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement("canvas");
+          c.width = Math.round(img.width * k);
+          c.height = Math.round(img.height * k);
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL("image/jpeg", 0.85));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function pickPhoto(camera) {
+    return new Promise((resolve) => {
+      const input = $(camera ? "#file-camera" : "#file-gallery");
+      input.value = "";
+      input.onchange = async () => {
+        const file = input.files && input.files[0];
+        if (!file) return resolve(null);
+        try { resolve(await readImage(file)); } catch (e) { toast("Не вдалося відкрити фото"); resolve(null); }
+      };
+      input.click();
+    });
+  }
+
+  // Запис голосу
+  const voice = {
+    rec: null,
+    supported() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder); },
+    async toggle(btn, onText) {
+      if (this.rec) { this.rec.stop(); return; }
+      if (!this.supported()) return toast("Голос тут не працює — напиши, будь ласка 🙂");
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      catch (e) { return toast("Дозволь доступ до мікрофона, щоб говорити з Совою"); }
+      const mime = ["audio/webm", "audio/mp4", "audio/ogg"].find((m) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || "";
+      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const chunks = [];
+      this.rec = rec;
+      btn.classList.add("is-rec");
+      haptic.tap();
+      const stopTimer = setTimeout(() => rec.state !== "inactive" && rec.stop(), 60000);
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      rec.onstop = async () => {
+        clearTimeout(stopTimer);
+        stream.getTracks().forEach((t) => t.stop());
+        btn.classList.remove("is-rec");
+        this.rec = null;
+        const type = rec.mimeType || mime || "audio/webm";
+        const blob = new Blob(chunks, { type });
+        if (blob.size < 1500) return toast("Запис закороткий — натисни й говори");
+        const fd = new FormData();
+        fd.append("audio", blob, "voice." + (type.includes("mp4") ? "mp4" : type.includes("ogg") ? "ogg" : "webm"));
+        btn.disabled = true;
+        toast("Слухаю… 🦉");
+        try { const r = await api("/api/voice", { body: fd }); onText(r.text); }
+        catch (err) { toast(err.message); }
+        btn.disabled = false;
+      };
+      rec.start();
+    },
+  };
+
+  function hwCapture(child) {
+    setTheme(themeOf(child));
+    let photo = null;
+    const sec = render(`
+      ${topbar("Домашка")}
+      <div class="hello">${owl("owl--float")}<div class="speech">Покажи мені завдання — сфотографуй його 📸</div></div>
+      <div class="capture">
+        <div id="photo-slot">
+          <button class="capture__photo" data-camera>${ico("camera")}<span>Сфотографувати</span></button>
+        </div>
+        <button class="btn btn--ghost btn--small" data-gallery style="justify-self:center">${ico("picture", "ico--s")} Вибрати з галереї</button>
+        <div class="or">або напиши чи скажи</div>
+        <div class="input-row">
+          <textarea class="textarea" id="hw-text" rows="2" placeholder="Наприклад: у Петрика 7 яблук…"></textarea>
+          ${voice.supported() ? `<button class="mic" data-mic aria-label="Сказати голосом">${ico("mic")}</button>` : ""}
+        </div>
+      </div>
+      <div class="btn-row"><button class="btn btn--primary btn--block" data-start>Почати з Совою</button></div>`);
+    const slot = $("#photo-slot", sec);
+    const showPhoto = (data) => {
+      if (!data) return;
+      photo = data;
+      haptic.ok();
+      slot.innerHTML = `<div class="preview"><img src="${data}" alt="Фото завдання"><button class="icon-btn" data-remove aria-label="Прибрати фото">✕</button></div>`;
+      $("[data-remove]", slot).onclick = () => replace(hwCapture, child);
+    };
+    $("[data-camera]", sec).onclick = async () => showPhoto(await pickPhoto(true));
+    $("[data-gallery]", sec).onclick = async () => showPhoto(await pickPhoto(false));
+    const mic = $("[data-mic]", sec);
+    if (mic) mic.onclick = () => voice.toggle(mic, (t) => { const ta = $("#hw-text", sec); ta.value = (ta.value ? ta.value + " " : "") + t; });
+    $("[data-start]", sec).onclick = async (e) => {
+      const text = $("#hw-text", sec).value.trim();
+      if (!photo && !text) return toast("Сфотографуй або напиши завдання 🙂");
+      e.target.disabled = true;
+      e.target.textContent = "Сова читає…";
+      try {
+        const r = await api("/api/homework/start", { body: { child_id: child.id, text, image: photo } });
+        const first = [{ role: "user", text: text || "Ось моє завдання на фото.", photo }, { role: "assistant", text: r.reply }];
+        replace(hwChat, child, r.session_id, first);
+      } catch (err) {
+        toast(err.message);
+        e.target.disabled = false;
+        e.target.textContent = "Почати з Совою";
+      }
+    };
+  }
+
+  const QUICK = [
+    { emoji: "🤔", text: "Не розумію", say: "Я не розумію. Поясни, будь ласка, інакше." },
+    { emoji: "🖼️", text: "Покажи малюнком", say: "Покажи мені це малюнком, будь ласка." },
+    { emoji: "💡", text: "Підкажи", say: "Дай мені маленьку підказку." },
+    { emoji: "✅", text: "Перевір мене", say: "Перевір, будь ласка, чи я правильно роблю." },
+    { emoji: "🔁", text: "Ще схожу", say: "Дай мені ще схожу задачу, щоб потренуватись." },
+  ];
+
+  async function hwChat(child, sid, initial) {
+    setTheme(themeOf(child));
+    let messages = initial;
+    if (!messages) {
+      try {
+        const s = await api(`/api/homework/${sid}`);
+        messages = s.messages.map((m) => ({ role: m.role, text: m.text, photo: null, hadPhoto: m.has_image }));
+      } catch (err) { return showFatal(err); }
+    }
+    const sec = render(`
+      ${topbar("Розбираємо разом", `<button class="btn btn--green btn--small" data-done>Готово!</button>`)}
+      <div class="chat" id="chat"></div>
+      <div class="chat-bottom">
+        <div class="quick">${QUICK.map((q, i) => `<button data-quick="${i}">${q.emoji} ${q.text}</button>`).join("")}</div>
+        <div class="input-row">
+          <textarea class="textarea" id="say" rows="1" placeholder="Напиши Сові…"></textarea>
+          ${voice.supported() ? `<button class="mic" data-mic aria-label="Сказати голосом">${ico("mic")}</button>` : ""}
+          <button class="send" data-send aria-label="Надіслати">${ico("send")}</button>
+        </div>
+      </div>`, { chat: true });
+    const chat = $("#chat", sec);
+    const bubble = (m) => {
+      if (m.role === "assistant") return `<div class="msg msg--sova"><img class="msg__owl" src="owl.svg" alt=""><div class="msg__bubble">${md(m.text)}</div></div>`;
+      const img = m.photo ? `<img class="msg__img" src="${m.photo}" alt="">` : m.hadPhoto ? "📷 " : "";
+      return `<div class="msg msg--kid"><div class="msg__bubble">${img}${esc(m.text)}</div></div>`;
+    };
+    chat.innerHTML = messages.map(bubble).join("");
+    const scroll = () => { chat.scrollTop = chat.scrollHeight; };
+    setTimeout(scroll, 30);
+
+    const input = $("#say", sec);
+    input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 140) + "px"; });
+    let busy = false;
+    const send = async (text) => {
+      text = (text || "").trim();
+      if (!text || busy) return;
+      busy = true;
+      haptic.tap();
+      chat.insertAdjacentHTML("beforeend", bubble({ role: "user", text }));
+      chat.insertAdjacentHTML("beforeend", `<div class="msg msg--sova" id="typing"><img class="msg__owl" src="owl.svg" alt=""><div class="msg__bubble typing"><i></i><i></i><i></i></div></div>`);
+      scroll();
+      try {
+        const r = await api(`/api/homework/${sid}/say`, { body: { text } });
+        $("#typing", chat).remove();
+        chat.insertAdjacentHTML("beforeend", bubble({ role: "assistant", text: r.reply }));
+      } catch (err) {
+        $("#typing", chat).remove();
+        toast(err.message);
+      }
+      busy = false;
+      scroll();
+    };
+    $("[data-send]", sec).onclick = () => { const t = input.value; input.value = ""; input.style.height = "auto"; send(t); };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("[data-send]", sec).click(); }
+    });
+    $$("[data-quick]", sec).forEach((b) => b.onclick = () => send(QUICK[+b.dataset.quick].say));
+    const mic = $("[data-mic]", sec);
+    if (mic) mic.onclick = () => voice.toggle(mic, (t) => send(t));
+    $("[data-done]", sec).onclick = async (e) => {
+      if (busy) return;
+      e.target.disabled = true;
+      e.target.textContent = "Хвилинку…";
+      try {
+        const r = await api(`/api/homework/${sid}/finish`, { body: {} });
+        haptic.ok();
+        replace(celebrate, child, r);
+      } catch (err) {
+        toast(err.message);
+        e.target.disabled = false;
+        e.target.textContent = "Готово!";
+      }
+    };
+  }
+
+  function confetti(sec) {
+    const box = document.createElement("div");
+    box.className = "confetti";
+    const colors = ["#FFD23F", "#FF6B6B", "#4CC9F0", "#2EC4B6", "#7B61FF", "#FF8A3D"];
+    for (let i = 0; i < 40; i++) {
+      const p = document.createElement("i");
+      p.style.left = Math.random() * 100 + "%";
+      p.style.background = pick(colors);
+      p.style.animationDuration = 1.8 + Math.random() * 1.8 + "s";
+      p.style.animationDelay = Math.random() * 0.6 + "s";
+      box.appendChild(p);
+    }
+    sec.appendChild(box);
+    setTimeout(() => box.remove(), 4500);
+  }
+
+  function celebrate(child, result) {
+    const n = result.practice_added || 0;
+    const sec = render(`
+      <div class="center-stack celebrate">
+        ${owl("owl--big owl--hop")}
+        <h1>Ти молодець, ${esc(child.name)}!</h1>
+        <div class="big-stars">${Array.from({ length: result.stars_added || 3 }, (_, i) => `<span style="animation-delay:${0.3 + i * 0.15}s">⭐</span>`).join("")}</div>
+        <p class="lead">${esc(result.title || "Домашку")} розібрали разом. ${n ? `Я приготувала ${n} ${plural(n, "схожу задачу", "схожі задачі", "схожих задач")}, щоб закріпити!` : ""}</p>
+      </div>
+      <div class="btn-row">
+        ${n ? `<button class="btn btn--primary btn--block" data-practice>Закріпити зараз</button>` : ""}
+        <button class="btn btn--ghost btn--block" data-home>На головну</button>
+      </div>`);
+    confetti(sec);
+    const pr = $("[data-practice]", sec);
+    if (pr) pr.onclick = () => replace(practice, child);
+    $("[data-home]", sec).onclick = home;
+  }
+
+  // =====================================================================
+  // ЗАКРІПЛЕННЯ: задачі від Сови за темою домашки
+  // =====================================================================
+  async function practice(child) {
+    setTheme(themeOf(child));
+    let tasks;
+    try { tasks = (await api(`/api/practice/${child.id}`)).tasks; } catch (err) { return showFatal(err); }
+    if (!tasks.length) {
+      const sec = render(`${topbar("Закріпити")}<div class="center-stack">${owl("owl--big")}<p class="lead">Усі задачі розв'язано! Зроби ще домашку з Совою — і з'являться нові.</p></div>
+        <div class="btn-row"><button class="btn btn--primary btn--block" data-home>На головну</button></div>`);
+      $("[data-home]", sec).onclick = home;
+      return;
+    }
+    let i = 0, right = 0;
+    const show = () => {
+      const t = tasks[i];
+      let attempt = 1;
+      const sec = render(`
+        <div class="topbar">
+          <button class="icon-btn" data-act="back" aria-label="Вийти">${ico("back")}</button>
+          <div class="progress"><div class="progress__bar" style="width:${(i / tasks.length) * 100}%"></div></div>
+          <div style="font-weight:900">${i + 1}/${tasks.length}</div>
+        </div>
+        <div class="task-card">
+          <div class="task-card__label">${esc(t.topic || "Задача від Сови")}</div>
+          <div class="task-card__q">${md(t.question)}</div>
+        </div>
+        <div class="feedback" id="fb"></div>
+        <div class="field"><input class="input" id="ans" placeholder="Твоя відповідь" autocomplete="off" inputmode="text"></div>
+        <div class="btn-row"><button class="btn btn--green btn--block" data-check>Перевірити</button></div>`);
+      const ans = $("#ans", sec), fb = $("#fb", sec), btn = $("[data-check]", sec);
+      setTimeout(() => ans.focus(), 300);
+      ans.addEventListener("keydown", (e) => { if (e.key === "Enter") btn.click(); });
+      btn.onclick = async () => {
+        if (!ans.value.trim() || btn.disabled) return;
+        btn.disabled = true;
+        try {
+          const r = await api(`/api/practice/check/${t.id}`, { body: { answer: ans.value, attempt } });
+          ans.classList.remove("is-right", "is-wrong");
+          void ans.offsetWidth;
+          if (r.correct) {
+            ans.classList.add("is-right");
+            haptic.ok();
+            if (attempt === 1) right++;
+            fb.className = "feedback";
+            fb.textContent = pick(["Правильно! 🌟", "Супер! 🎉", "Так тримати! 💪"]);
+            setTimeout(nextTask, 1100);
+          } else if (r.answer) {
+            ans.classList.add("is-wrong");
+            haptic.bad();
+            fb.className = "feedback is-hint";
+            fb.innerHTML = `Правильна відповідь: <b>${esc(r.answer)}</b>. Нічого, наступну точно вийде!`;
+            btn.disabled = false;
+            btn.textContent = "Далі";
+            btn.onclick = nextTask;
+          } else {
+            ans.classList.add("is-wrong");
+            haptic.bad();
+            attempt++;
+            fb.className = r.hint ? "feedback is-hint" : "feedback";
+            fb.innerHTML = r.hint ? "💡 " + md(r.hint) : "Майже! Спробуй ще раз 🙂";
+            btn.disabled = false;
+          }
+        } catch (err) { toast(err.message); btn.disabled = false; }
+      };
+    };
+    const nextTask = () => {
+      i++;
+      if (i < tasks.length) return show();
+      const sec = render(`
+        <div class="center-stack celebrate">${owl("owl--big owl--hop")}
+          <h1>${right === tasks.length ? "Усе правильно!" : "Гарна робота!"}</h1>
+          <p class="lead">З першої спроби: ${right} з ${tasks.length}</p></div>
+        <div class="btn-row"><button class="btn btn--primary btn--block" data-home>На головну</button></div>`);
+      if (right) confetti(sec);
+      $("[data-home]", sec).onclick = home;
+    };
+    show();
+  }
+
+  // =====================================================================
+  // ТРЕНАЖЕР
+  // =====================================================================
+  const MODES = [
+    { id: "addsub", title: "Додавання і віднімання", icon: "±", color: "#2F9BFF", from: 1 },
+    { id: "missing", title: "Знайди пропущене число", icon: "?", color: "#7B61FF", from: 1 },
+    { id: "mult", title: "Таблиця множення", icon: "×", color: "#FF8A3D", from: 2 },
+    { id: "div", title: "Ділення", icon: "÷", color: "#2EC4B6", from: 2 },
+  ];
+
+  function makeTask(mode, grade) {
+    const maxTable = grade >= 3 ? 9 : 5;
+    if (mode === "addsub") {
+      const limit = [0, 10, 100, 1000, 1000][grade];
+      const plus = Math.random() < 0.5;
+      let a, b;
+      if (grade === 1) { a = rand(1, 9); b = rand(1, 9); if (!plus && b > a) [a, b] = [b, a]; if (plus && a + b > 20) b = 20 - a; }
+      else if (grade === 2) { a = rand(10, 90); b = rand(2, plus ? 100 - a : a); }
+      else { a = rand(100, 900); b = rand(10, plus ? limit - a : a); }
+      return plus ? { text: `${a} + ${b} = ?`, answer: a + b, hint: a + b > 10 && grade === 1 ? `Добери до 10: ${a} + ${10 - a} = 10, а потім ще ${b - (10 - a)}` : "Розклади число на десятки й одиниці" }
+        : { text: `${a} − ${b} = ?`, answer: a - b, hint: `Перевір додаванням: ? + ${b} = ${a}` };
+    }
+    if (mode === "missing") {
+      const top = grade === 1 ? 10 : grade === 2 ? 20 : 100;
+      const c = rand(5, top), a = rand(1, c - 1);
+      return { text: `${a} + ? = ${c}`, answer: c - a, hint: `Від ${c} відніми ${a}` };
+    }
+    if (mode === "mult") {
+      const a = rand(2, maxTable), b = rand(1, 10);
+      return { text: `${a} × ${b} = ?`, answer: a * b, hint: b <= 5 ? `Це ${b} ${plural(b, "раз", "рази", "разів")} по ${a}: ${Array(b).fill(a).join(" + ")}` : `Знаєш ${a} × ${b - 1}? Додай ще ${a}` };
+    }
+    const b = rand(2, maxTable), c = rand(1, 10);
+    return { text: `${b * c} ÷ ${b} = ?`, answer: c, hint: `Яке число помножити на ${b}, щоб вийшло ${b * c}?` };
+  }
+
+  function drillMenu(child) {
+    setTheme(themeOf(child));
+    const sec = render(`
+      ${topbar("Тренажер")}
+      <div class="hello">${owl("owl--float")}<div class="speech">10 швидких прикладів. Готовий?</div></div>
+      <div class="grid">${MODES.map((m, i) => {
+        const locked = child.grade < m.from;
+        return `<button class="mode ${locked ? "is-locked" : ""}" data-mode="${m.id}" style="animation-delay:${i * 0.05}s">
+          <span class="mode__icon" style="background:${m.color}">${m.icon}</span>
+          <span><div class="mode__title">${m.title}</div><div class="mode__sub">${locked ? `З ${m.from} класу` : `Для ${child.grade} класу`}</div></span></button>`;
+      }).join("")}</div>`);
+    $$("[data-mode]", sec).forEach((b) => b.onclick = () => {
+      const m = MODES.find((x) => x.id === b.dataset.mode);
+      if (child.grade < m.from) return toast(`Це буде з ${m.from} класу 🙂`);
+      haptic.tap();
+      go(drill, child, m);
+    });
+  }
+
+  function drill(child, mode) {
+    const TOTAL = 10;
+    const queue = Array.from({ length: TOTAL }, () => makeTask(mode.id, child.grade));
+    let idx = 0, done = 0, first = 0, attempt = 1, input = "";
+    const mistakes = [];
+    const sec = render(`
+      <div class="topbar">
+        <button class="icon-btn" data-act="back" aria-label="Вийти">${ico("back")}</button>
+        <div class="progress"><div class="progress__bar" id="bar"></div></div>
+        <div style="font-weight:900" id="cnt">1/${TOTAL}</div>
+      </div>
+      <div class="task-card"><div class="task-card__label">${mode.title}</div>
+        <div class="task-expr" id="expr"></div><div class="answer-box" id="box"></div></div>
+      <div class="feedback" id="fb"></div>
+      <div class="keypad" id="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-k="${n}">${n}</button>`).join("")}
+        <button data-k="del" aria-label="Стерти">⌫</button><button data-k="0">0</button><button data-k="ok" class="key-ok" aria-label="Перевірити">✓</button></div>`);
+    const expr = $("#expr", sec), box = $("#box", sec), fb = $("#fb", sec), pad = $("#pad", sec);
+    const draw = () => {
+      const t = queue[idx];
+      expr.innerHTML = esc(t.text).replace("?", '<span class="gap">?</span>');
+      box.textContent = input;
+      box.className = "answer-box";
+      $("#cnt", sec).textContent = `${Math.min(done + 1, TOTAL)}/${TOTAL}`;
+      $("#bar", sec).style.width = (done / TOTAL) * 100 + "%";
+    };
+    const next = () => {
+      idx++; attempt = 1; input = "";
+      fb.className = "feedback"; fb.textContent = "";
+      pad.classList.remove("is-locked");
+      if (idx >= queue.length) return finish();
+      draw();
+    };
+    const finish = async () => {
+      const stars = first + (first === TOTAL ? 3 : 0);
+      try { await api("/api/drills", { body: { child_id: child.id, mode: mode.id, total: TOTAL, first_try: first, mistakes: mistakes.slice(0, 10), stars } }); }
+      catch (err) { toast(err.message); }
+      const res = render(`
+        <div class="center-stack celebrate">${owl("owl--big owl--hop")}
+          <h1>${first >= 9 ? "Неймовірно!" : first >= 6 ? "Молодець!" : "Гарна спроба!"}</h1>
+          <p class="lead">З першої спроби: ${first} з ${TOTAL}${stars ? ` · +${stars} ⭐` : ""}</p>
+          ${mistakes.length ? `<div class="card" style="text-align:left"><b>Варто повторити:</b><div class="chips" style="margin-top:8px">${mistakes.slice(0, 6).map((m) => `<span>${esc(m)}</span>`).join("")}</div></div>` : ""}
+        </div>
+        <div class="btn-row"><button class="btn btn--primary btn--block" data-again>Ще раз</button>
+          <button class="btn btn--ghost btn--block" data-home>На головну</button></div>`);
+      if (first >= 6) confetti(res);
+      $("[data-again]", res).onclick = () => replace(drill, child, mode);
+      $("[data-home]", res).onclick = home;
+    };
+    const check = () => {
+      if (!input) return;
+      const t = queue[idx];
+      if (+input === t.answer) {
+        box.className = "answer-box is-right";
+        haptic.ok();
+        if (attempt === 1) first++;
+        done++;
+        fb.textContent = pick(["Так! 🌟", "Правильно! 🎉", "Супер! 💪", "Чудово! ⭐"]);
+        pad.classList.add("is-locked");
+        setTimeout(next, 750);
+        return;
+      }
+      box.className = "answer-box is-wrong";
+      haptic.bad();
+      if (attempt === 1) mistakes.push(t.text.replace(" = ?", "").replace("?", "□"));
+      if (attempt === 1) { fb.className = "feedback"; fb.textContent = "Майже! Спробуй ще раз 🙂"; }
+      else if (attempt === 2) { fb.className = "feedback is-hint"; fb.innerHTML = "💡 " + esc(t.hint); }
+      else {
+        fb.className = "feedback is-hint";
+        fb.innerHTML = `${esc(t.text.replace("?", t.answer))} — запам'ятай! Повернемось до нього пізніше.`;
+        queue.push(t); done++;
+        pad.classList.add("is-locked");
+        setTimeout(next, 2200);
+      }
+      attempt++;
+      input = "";
+      setTimeout(() => { if (box.classList.contains("is-wrong")) box.textContent = ""; }, 500);
+    };
+    pad.onclick = (e) => {
+      const k = e.target.closest("[data-k]");
+      if (!k) return;
+      haptic.tap();
+      const key = k.dataset.k;
+      if (key === "ok") return check();
+      if (key === "del") input = input.slice(0, -1);
+      else if (input.length < 4) input += key;
+      box.textContent = input;
+      box.className = "answer-box";
+    };
+    draw();
+  }
+
+  // =====================================================================
+  // ДЛЯ БАТЬКІВ
+  // =====================================================================
+  async function parents() {
+    setTheme("sky");
+    await loadState().catch(showFatal);
+    const sec = render(`
+      ${topbar("Для батьків")}
+      <p class="lead" style="margin:0 4px 14px">Тут видно, як діти займаються, і що варто підтягнути.</p>
+      <div class="grid">${state.children.map((c) => `
+        <button class="kid" data-report="${c.id}"><span class="kid__avatar">${esc(c.avatar)}</span>
+          <span><span class="kid__name">${esc(c.name)}</span><div class="kid__meta">${c.grade} клас · ⭐ ${c.stars} · 🔥 ${c.streak}</div></span>
+          <span class="kid__go">${ico("chart")}</span></button>`).join("")}
+        <button class="kid kid--add" data-add><span class="kid__avatar">${ico("plus", "ico--l")}</span><span class="kid__name">Додати дитину</span></button>
+      </div>`);
+    $$("[data-report]", sec).forEach((b) => b.onclick = () => go(report, state.children.find((c) => c.id === +b.dataset.report)));
+    $("[data-add]", sec).onclick = () => go(childForm, null);
+  }
+
+  async function report(child) {
+    setTheme(themeOf(child));
+    let r;
+    try { r = await api(`/api/report/${child.id}`); } catch (err) { return showFatal(err); }
+    child = r.child;
+    const days = ["Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+    const activeDays = r.week.filter((d) => d.active).length;
+    const drills = Object.values(r.drills);
+    const p = child.profile || {};
+    const sec = render(`
+      ${topbar(`${esc(child.avatar)} ${esc(child.name)}`)}
+      <div class="card">
+        <b>Цей тиждень: ${activeDays} ${plural(activeDays, "день", "дні", "днів")} із заняттями</b>
+        <div class="week" style="margin-top:12px">${r.week.map((d) => `<div><i class="${d.active ? "is-on" : ""}"></i>${days[new Date(d.date).getDay()]}</div>`).join("")}</div>
+      </div>
+      <div class="stats" style="margin-top:12px">
+        <div class="stat">${ico("book", "ico--l")}<div><div class="stat__value">${r.homework.length}</div><div class="stat__label">домашок</div></div></div>
+        <div class="stat">${ico("medal", "ico--l")}<div><div class="stat__value">${r.practice.correct}/${r.practice.done}</div><div class="stat__label">закріплення</div></div></div>
+      </div>
+      <div class="card" style="margin-top:12px" id="advice-card">
+        <b>🦉 Підсумок тижня від Сови</b>
+        <p class="advice muted" id="advice" style="margin-top:6px">Сова прочитає, як минув тиждень, і дасть пораду.</p>
+        <button class="btn btn--primary btn--small" data-advice style="margin-top:10px">Отримати підсумок</button>
+      </div>
+      ${drills.length ? `<h2>Тренажер</h2><div class="card">${drills.map((d) => `
+        <div class="bar"><div class="bar__top"><span>${esc(d.name)}</span><span>${d.accuracy}%</span></div>
+        <div class="bar__track"><div class="bar__fill" data-w="${d.accuracy}" style="background:${d.accuracy >= 80 ? "var(--green)" : d.accuracy >= 50 ? "#FFB12B" : "var(--red)"}"></div></div></div>`).join("")}
+        ${r.hard_examples.length ? `<div style="margin-top:12px"><b>Частіше помиляється:</b><div class="chips" style="margin-top:8px">${r.hard_examples.map((h) => `<span>${esc(h)}</span>`).join("")}</div></div>` : ""}
+      </div>` : ""}
+      ${r.homework.length ? `<h2>Домашки</h2><div class="card">${r.homework.map((h) => `
+        <div class="hw-item"><b>${esc(h.title)}</b><p>${esc(h.summary || (h.status === "open" ? "Ще не завершено" : ""))}</p></div>`).join("")}</div>` : ""}
+      ${r.notes ? `<h2>Що допомагає в навчанні</h2><div class="card"><p class="advice">${esc(r.notes.replace(/^- /gm, "• "))}</p></div>` : ""}
+      <h2>Профіль</h2>
+      <div class="card">
+        <p class="advice">${p.likes ? `Любить: ${esc(p.likes.join(", "))}` : "Інтереси ще не вказані"}${p.favorite_game ? `<br>Улюблене: ${esc(p.favorite_game)}` : ""}${p.learn_style ? `<br>Легше розуміє: ${esc(p.learn_style.toLowerCase())}` : ""}</p>
+        <div class="grid grid--2" style="margin-top:12px">
+          <button class="btn btn--ghost btn--small" data-interests>Інтереси</button>
+          <button class="btn btn--ghost btn--small" data-edit>Ім'я і клас</button>
+        </div>
+        <button class="btn btn--small btn--block" data-delete style="margin-top:10px;color:var(--red)">Видалити профіль</button>
+      </div>`);
+    requestAnimationFrame(() => $$(".bar__fill", sec).forEach((b) => b.style.width = b.dataset.w + "%"));
+    $("[data-advice]", sec).onclick = async (e) => {
+      e.target.disabled = true;
+      e.target.textContent = "Сова думає…";
+      try {
+        const a = await api(`/api/report/${child.id}/advice`, { body: {} });
+        const el = $("#advice", sec);
+        el.classList.remove("muted");
+        el.innerHTML = md(a.text);
+        e.target.remove();
+      } catch (err) { toast(err.message); e.target.disabled = false; e.target.textContent = "Отримати підсумок"; }
+    };
+    $("[data-interests]", sec).onclick = () => go(onboarding, child, 0, Object.assign({}, child.profile || {}));
+    $("[data-edit]", sec).onclick = () => go(childForm, child);
+    $("[data-delete]", sec).onclick = async () => {
+      if (!(await confirmAsk(`Видалити профіль ${child.name}? Прогрес теж зникне.`))) return;
+      try { await api(`/api/children/${child.id}`, { method: "DELETE" }); toast("Профіль видалено"); stack.length = 0; go(profiles); }
+      catch (err) { toast(err.message); }
+    };
+  }
+
+  // =====================================================================
+  // Помилки і старт
+  // =====================================================================
+  function showFatal(err) {
+    const outside = err && err.status === 401;
+    const sec = render(`
+      <div class="center-stack">${owl("owl--big")}
+        <h1>${outside ? "Відкрий мене в Telegram" : "Ой!"}</h1>
+        <p class="lead">${outside ? "Сова працює всередині бота: натисни кнопку «Сова 🦉» у чаті з ботом." : esc(err.message)}</p>
+      </div>
+      ${outside ? "" : `<div class="btn-row"><button class="btn btn--primary btn--block" data-retry>Спробувати ще раз</button></div>`}`);
+    const retry = $("[data-retry]", sec);
+    if (retry) retry.onclick = () => { stack.length = 0; go(profiles); };
+  }
+
+  if (tg) {
+    try { tg.ready(); tg.expand(); } catch (e) {}
+    try { tg.disableVerticalSwipes(); } catch (e) {}
+    try { tg.BackButton.onClick(() => { haptic.tap(); back(); }); } catch (e) {}
+  }
+  go(profiles);
+})();

@@ -3,80 +3,24 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <title>Тренажер Сови</title>
+  <title>Сова Соня</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/nunito@5/index.css">
   <link rel="stylesheet" href="style.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
-<body>
-  <div class="app">
-
-    <!-- Головний екран -->
-    <section class="screen is-active" id="screen-home">
-      <header class="hero">
-        <img class="hero__owl" src="sova.svg" alt="Сова Соня" width="120" height="120">
-        <div class="bubble" id="greeting">Привіт! Потренуємось трішки?</div>
-      </header>
-
-      <div class="stats">
-        <div class="stat"><span class="stat__icon">⭐</span><span class="stat__value" id="stat-stars">0</span><span class="stat__label">зірок</span></div>
-        <div class="stat"><span class="stat__icon">🔥</span><span class="stat__value" id="stat-streak">0</span><span class="stat__label" id="stat-streak-label">днів поспіль</span></div>
-      </div>
-
-      <h2 class="section-title">Мій клас</h2>
-      <div class="grades" id="grades" role="radiogroup" aria-label="Клас">
-        <button class="grade" data-grade="1" role="radio">1</button>
-        <button class="grade" data-grade="2" role="radio">2</button>
-        <button class="grade" data-grade="3" role="radio">3</button>
-        <button class="grade" data-grade="4" role="radio">4</button>
-      </div>
-
-      <h2 class="section-title">Що тренуємо?</h2>
-      <div class="modes" id="modes"></div>
-    </section>
-
-    <!-- Вправа -->
-    <section class="screen" id="screen-task">
-      <div class="task-top">
-        <button class="icon-btn" id="btn-quit" aria-label="Вийти">✕</button>
-        <div class="progress"><div class="progress__bar" id="progress-bar"></div></div>
-        <div class="task-count" id="task-count">1/10</div>
-      </div>
-
-      <div class="task-card" id="task-card">
-        <div class="task-mode" id="task-mode"></div>
-        <div class="task-expr" id="task-expr"></div>
-        <div class="answer" id="answer" aria-live="polite"><span id="answer-text"></span><span class="caret"></span></div>
-      </div>
-
-      <div class="feedback" id="feedback" aria-live="polite"></div>
-
-      <div class="keypad" id="keypad">
-        <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
-        <button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
-        <button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
-        <button data-key="del" class="key-muted" aria-label="Стерти">⌫</button>
-        <button data-key="0">0</button>
-        <button data-key="ok" class="key-ok" aria-label="Перевірити">✓</button>
+<body data-theme="sky">
+  <div class="decor" id="decor" aria-hidden="true"></div>
+  <main class="app" id="app">
+    <section class="screen is-active" id="screen-loading">
+      <div class="center-stack">
+        <img class="owl owl--big owl--float" src="owl.svg" alt="Сова Соня">
+        <p class="muted">Сова розкриває крила…</p>
       </div>
     </section>
-
-    <!-- Результат -->
-    <section class="screen" id="screen-result">
-      <div class="confetti" id="confetti" aria-hidden="true"></div>
-      <img class="result__owl" src="sova.svg" alt="" width="140" height="140">
-      <h1 class="result__title" id="result-title">Молодець!</h1>
-      <p class="result__text" id="result-text"></p>
-      <div class="result__stars" id="result-stars"></div>
-      <div class="mistakes" id="mistakes"></div>
-      <div class="result__actions">
-        <button class="btn btn--primary" id="btn-send">Показати Сові</button>
-        <button class="btn btn--ghost" id="btn-again">Ще раз</button>
-        <button class="btn btn--ghost" id="btn-home">До вибору вправ</button>
-      </div>
-    </section>
-
-  </div>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <input type="file" id="file-camera" accept="image/*" capture="environment" hidden>
+  <input type="file" id="file-gallery" accept="image/*" hidden>
   <script src="script.js"></script>
 </body>
 </html>

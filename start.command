@@ -6,7 +6,18 @@ if [ ! -d ".venv" ]; then
   echo "Перший запуск: ставлю все потрібне (пару хвилин)..."
   python3 -m venv .venv || { echo "Потрібен Python 3: https://www.python.org/downloads/"; read -r; exit 1; }
   ./.venv/bin/pip install -q --upgrade pip
-  ./.venv/bin/pip install -q -r requirements.txt || { echo "Не вдалося встановити бібліотеки."; read -r; exit 1; }
+fi
+echo "Перевіряю бібліотеки..."
+./.venv/bin/pip install -q -r requirements.txt || { echo "Не вдалося встановити бібліотеки."; read -r; exit 1; }
+
+# Безкоштовний тунель Cloudflare: дає мініапці HTTPS-адресу (завантажується один раз з офіційного GitHub Cloudflare)
+if [ ! -x "bin/cloudflared" ] && ! command -v cloudflared >/dev/null 2>&1; then
+  echo "Завантажую Cloudflare Tunnel для мініапки (один раз)..."
+  mkdir -p bin
+  if [ "$(uname -m)" = "arm64" ]; then f="cloudflared-darwin-arm64.tgz"; else f="cloudflared-darwin-amd64.tgz"; fi
+  curl -fsSL "https://github.com/cloudflare/cloudflared/releases/latest/download/$f" | tar -xz -C bin \
+    && chmod +x bin/cloudflared \
+    || echo "Не вдалося завантажити тунель — бот працюватиме лише як чат."
 fi
 
 [ -f ".env" ] || cp .env.example .env

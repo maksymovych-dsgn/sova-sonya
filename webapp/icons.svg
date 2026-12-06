@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <!-- Власні кольорові іконки Сови. Використання: <svg><use href="icons.svg#camera"/></svg> -->
+
+  <symbol id="camera" viewBox="0 0 64 64">
+    <rect x="6" y="18" width="52" height="36" rx="10" fill="#FF6B6B" stroke="#2B2838" stroke-width="3.5"/>
+    <path d="M22 18 L26 10 H38 L42 18" fill="#FFD23F" stroke="#2B2838" stroke-width="3.5" stroke-linejoin="round"/>
+    <circle cx="32" cy="36" r="12" fill="#fff" stroke="#2B2838" stroke-width="3.5"/>
+    <circle cx="32" cy="36" r="6" fill="#4CC9F0"/>
+    <circle cx="29.5" cy="33.5" r="2" fill="#fff"/>
+    <circle cx="49" cy="26" r="2.5" fill="#FFD23F"/>
+  </symbol>
+
+  <symbol id="book" viewBox="0 0 64 64">
+    <path d="M8 14 Q20 10 32 16 V54 Q20 48 8 52 Z" fill="#4CC9F0" stroke="#2B2838" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M56 14 Q44 10 32 16 V54 Q44 48 56 52 Z" fill="#7B61FF" stroke="#2B2838" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M15 24 Q20 23 25 25 M15 32 Q20 31 25 33 M39 25 Q44 23 49 24 M39 33 Q44 31 49 32" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none"/>
+  </symbol>
+
+  <symbol id="target" viewBox="0 0 64 64">
+    <circle cx="30" cy="34" r="24" fill="#FF6B6B" stroke="#2B2838" stroke-width="3.5"/>
+    <circle cx="30" cy="34" r="15" fill="#fff" stroke="#2B2838" stroke-width="3"/>
+    <circle cx="30" cy="34" r="7" fill="#FFD23F" stroke="#2B2838" stroke-width="3"/>
+    <path d="M30 34 L54 10" stroke="#2B2838" stroke-width="4" stroke-linecap="round"/>
+    <path d="M48 8 L56 8 L56 16" fill="#2EC4B6" stroke="#2B2838" stroke-width="3.5" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="medal" viewBox="0 0 64 64">
+    <path d="M20 4 L30 26 M44 4 L34 26" stroke="#2B2838" stroke-width="3.5"/>
+    <path d="M18 4 H28 L34 20 H26 Z" fill="#4CC9F0" stroke="#2B2838" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M46 4 H36 L30 20 H38 Z" fill="#FF6B6B" stroke="#2B2838" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="32" cy="40" r="18" fill="#FFD23F" stroke="#2B2838" stroke-width="3.5"/>
+    <path d="M32 29 L35 36 L42 36.5 L36.5 41 L38.5 48 L32 44 L25.5 48 L27.5 41 L22 36.5 L29 36 Z" fill="#fff" stroke="#2B2838" stroke-width="2.5" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="home" viewBox="0 0 64 64">
+    <path d="M8 30 L32 9 L56 30" fill="none" stroke="#2B2838" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M14 26 V54 H50 V26 L32 11 Z" fill="#FFD23F" stroke="#2B2838" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M32 47 C24 41 22 37 24.5 33.5 C27 30 30.5 31.5 32 34 C33.5 31.5 37 30 39.5 33.5 C42 37 40 41 32 47 Z" fill="#FF6B6B" stroke="#2B2838" stroke-width="2.5" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="mic" viewBox="0 0 64 64">
+    <rect x="22" y="6" width="20" height="34" rx="10" fill="#7B61FF" stroke="#2B2838" stroke-width="3.5"/>
+    <path d="M14 30 Q14 48 32 48 Q50 48 50 30" fill="none" stroke="#2B2838" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M32 48 V58 M22 58 H42" stroke="#2B2838" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M28 14 V22" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+  </symbol>
+
+  <symbol id="bulb" viewBox="0 0 64 64">
+    <path d="M32 6 C20 6 13 15 13 25 C13 33 18 37 22 42 V48 H42 V42 C46 37 51 33 51 25 C51 15 44 6 32 6 Z" fill="#FFD23F" stroke="#2B2838" stroke-width="3.5" stroke-linejoin="round"/>
+    <rect x="22" y="48" width="20" height="9" rx="4" fill="#4CC9F0" stroke="#2B2838" stroke-width="3.5"/>
+    <path d="M24 20 Q26 14 32 13" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+  </symbol>
+
+  <symbol id="picture" viewBox="0 0 64 64">
+    <rect x="6" y="10" width="52" height="44" rx="9" fill="#fff" stroke="#2B2838" stroke-width="3.5"/>
+    <circle cx="22" cy="25" r="6" fill="#FFD23F" stroke="#2B2838" stroke-width="2.5"/>
+    <path d="M9 48 L24 34 L34 44 L42 36 L55 48 V50 Q55 51 54 51 H10 Q9 51 9 50 Z" fill="#2EC4B6" stroke="#2B2838" stroke-width="3" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="question" viewBox="0 0 64 64">
+    <circle cx="32" cy="32" r="26" fill="#4CC9F0" stroke="#2B2838" stroke-width="3.5"/>
+    <path d="M24 25 Q24 16 32 16 Q40 16 40 24 Q40 29 34 32 Q32 33.5 32 38" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="32" cy="46" r="3.5" fill="#fff"/>
+  </symbol>
+
+  <symbol id="check" viewBox="0 0 64 64">
+    <circle cx="32" cy="32" r="26" fill="#2EC4B6" stroke="#2B2838" stroke-width="3.5"/>
+    <path d="M20 33 L28 41 L45 23" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="star" viewBox="0 0 64 64">
+    <path d="M32 5 L40 23 L59 25 L45 38 L49 57 L32 47 L15 57 L19 38 L5 25 L24 23 Z" fill="#FFD23F" stroke="#2B2838" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M24 28 L27 27" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>
+  </symbol>
+
+  <symbol id="fire" viewBox="0 0 64 64">
+    <path d="M32 58 C18 58 11 49 11 38 C11 26 22 20 24 6 C32 12 36 18 36 26 C38 22 40 20 42 19 C48 26 53 32 53 40 C53 50 45 58 32 58 Z" fill="#FF8A3D" stroke="#2B2838" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M32 58 C25 58 22 53 22 47 C22 41 27 38 29 32 C35 36 42 41 42 48 C42 54 38 58 32 58 Z" fill="#FFD23F"/>
+  </symbol>
+
+  <symbol id="plus" viewBox="0 0 64 64">
+    <circle cx="32" cy="32" r="26" fill="#fff" stroke="#2B2838" stroke-width="3.5" stroke-dasharray="7 6"/>
+    <path d="M32 20 V44 M20 32 H44" stroke="#2B2838" stroke-width="5" stroke-linecap="round"/>
+  </symbol>
+
+  <symbol id="rocket" viewBox="0 0 64 64">
+    <path d="M32 4 C44 12 46 28 42 42 H22 C18 28 20 12 32 4 Z" fill="#fff" stroke="#2B2838" stroke-width="3.5" stroke-linejoin="round"/>
+    <circle cx="32" cy="22" r="6" fill="#4CC9F0" stroke="#2B2838" stroke-width="3"/>
+    <path d="M22 32 L12 44 L22 44 Z M42 32 L52 44 L42 44 Z" fill="#FF6B6B" stroke="#2B2838" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M26 46 Q32 62 38 46 Z" fill="#FFD23F" stroke="#2B2838" stroke-width="3" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="chart" viewBox="0 0 64 64">
+    <rect x="8" y="34" width="12" height="20" rx="3" fill="#4CC9F0" stroke="#2B2838" stroke-width="3"/>
+    <rect x="26" y="22" width="12" height="32" rx="3" fill="#FFD23F" stroke="#2B2838" stroke-width="3"/>
+    <rect x="44" y="10" width="12" height="44" rx="3" fill="#2EC4B6" stroke="#2B2838" stroke-width="3"/>
+    <path d="M6 58 H58" stroke="#2B2838" stroke-width="3.5" stroke-linecap="round"/>
+  </symbol>
+
+  <symbol id="back" viewBox="0 0 64 64">
+    <path d="M38 14 L20 32 L38 50" fill="none" stroke="#2B2838" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="send" viewBox="0 0 64 64">
+    <path d="M10 30 L54 12 L40 54 L31 36 Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M31 36 L54 12" stroke="currentColor" stroke-width="3"/>
+  </symbol>
+</svg>
