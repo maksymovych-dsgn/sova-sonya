@@ -35,4 +35,5 @@ fi
 chmod 600 .env
 
 echo "Запускаю Сову Соню. Щоб зупинити — закрий це вікно або натисни Ctrl+C."
-./.venv/bin/python bot.py
+echo "Поки бот працює, Мак не засинатиме (але кришку MacBook не закривай)."
+caffeinate -i ./.venv/bin/python bot.py
