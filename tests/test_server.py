@@ -131,7 +131,9 @@ def test_profile_feeds_sova_context(client):
     assert status == 200 and "hack" not in saved["profile"]
     call(client, "post", "/api/homework/start", json={"child_id": ch["id"], "text": "7-3"})
     extra = fake_model.calls[-1]["extra"]
-    assert "Майнкрафт" in extra and "малюнком" in extra and "АСОЦІАЦІЇ" in extra and "2 клас" in extra
+    assert "Майнкрафт" in extra and "малюнком" in extra and "grade 2" in extra
+    # незмінна інструкція окремо від даних дитини (щоб кешувалась)
+    assert "ASSOCIATIONS" in server.APP_PROMPT and "Майнкрафт" not in server.APP_PROMPT
 
 
 def test_delete_child_hides_it(client):
@@ -248,8 +250,18 @@ def test_app_uses_short_prompt_and_drops_photo_later(client):
     _, ch = add_child(client)
     sid = call(client, "post", "/api/homework/start",
                json={"child_id": ch["id"], "text": "x", "image": "data:image/jpeg;base64,AAAA"})[1]["session_id"]
-    assert fake_model.calls[-1]["system"] == server.APP_PROMPT and len(server.APP_PROMPT) < 4000
+    assert fake_model.calls[-1]["system"] == server.APP_PROMPT and len(server.APP_PROMPT) < 4500
     for i in range(3):
         call(client, "post", f"/api/homework/{sid}/say", json={"text": f"крок {i}"})
     first = fake_model.calls[-1]["history"][0]["content"]
     assert isinstance(first, str)  # після кількох кроків фото вже не надсилається
+
+
+def test_long_session_keeps_task_and_recent_only(client):
+    _, ch = add_child(client)
+    sid = call(client, "post", "/api/homework/start", json={"child_id": ch["id"], "text": "УМОВА"})[1]["session_id"]
+    for i in range(10):
+        call(client, "post", f"/api/homework/{sid}/say", json={"text": f"крок {i}"})
+    hist = fake_model.calls[-1]["history"]
+    assert hist[0]["content"] == "УМОВА" and len(hist) <= 10 and hist[-1]["content"] == "крок 9"
+    assert hist[2]["role"] == "user"

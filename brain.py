@@ -174,14 +174,18 @@ async def _call_groq(history: List[dict], system_text: str) -> str:
     messages = to_openai_format(history, system_text)
     if _groq_no_vision:
         messages = _strip_images(messages)
-    payload = {"model": model, "messages": messages, "max_tokens": 2500,
-               "temperature": 0.6, "reasoning_format": "hidden"}
+    payload = {"model": model, "messages": messages, "max_tokens": 700,
+               "temperature": 0.6, "reasoning_effort": "none"}
     headers = {"Authorization": f"Bearer {GROQ_KEY}"}
     url = "https://api.groq.com/openai/v1/chat/completions"
     r = await _post_with_retry(url, payload, headers)
-    if r.status_code == 400 and "reasoning_format" in r.text:
-        payload.pop("reasoning_format")
-        r = await http().post(url, json=payload, headers=headers)
+    if r.status_code == 400 and "reasoning" in r.text:
+        payload.pop("reasoning_effort", None)
+        payload["reasoning_format"] = "hidden"
+        r = await _post_with_retry(url, payload, headers)
+        if r.status_code == 400 and "reasoning" in r.text:
+            payload.pop("reasoning_format", None)
+            r = await _post_with_retry(url, payload, headers)
     if r.status_code == 400 and not _groq_no_vision and "image" in r.text.lower():
         log.warning("Модель %s не приймає фото — працюю без картинок", model)
         _groq_no_vision = True
@@ -195,12 +199,17 @@ async def _call_groq(history: List[dict], system_text: str) -> str:
             log.warning("Ліміт %s вичерпано — пробую %s", model, backup)
             alt = dict(payload, model=backup, messages=_strip_images(payload["messages"]))
             alt.pop("reasoning_format", None)
+            alt.pop("reasoning_effort", None)
             r = await _post_with_retry(url, alt, headers, tries=1)
             if r.status_code == 200:
                 break
     if r.status_code != 200:
         raise RuntimeError(f"Groq {r.status_code}: {r.text[:500]}")
-    text = (r.json()["choices"][0]["message"].get("content") or "")
+    data = r.json()
+    u = data.get("usage") or {}
+    cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0)
+    log.info("Токени: вхід %s (з них з кешу %s), відповідь %s", u.get("prompt_tokens"), cached, u.get("completion_tokens"))
+    text = (data["choices"][0]["message"].get("content") or "")
     return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
 
 

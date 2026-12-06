@@ -25,7 +25,7 @@ def run(models, responder):
         async def get(self, url, headers):
             return R(200, {"data": [{"id": m} for m in models]})
         async def post(self, url, json, headers):
-            calls.append(json)
+            calls.append(dict(json))
             return responder(json, len(calls))
     brain._http = H()
     out = asyncio.run(brain._call_groq([{"role": "user", "content": IMG}], "system"))
@@ -60,13 +60,14 @@ def test_no_vision_model_degrades_gracefully():
     assert out == "Відповідь" and "переписати" in calls[-1]["messages"][1]["content"]
 
 
-def test_reasoning_format_retry_and_think_stripped():
+def test_reasoning_options_fallback_and_think_stripped():
     def resp(j, n):
-        if "reasoning_format" in j:
-            return R(400, text='{"error":"reasoning_format is not supported"}')
+        if "reasoning_effort" in j or "reasoning_format" in j:
+            return R(400, text='{"error":"reasoning option is not supported"}')
         return ok("<think>роздуми</think>Що відомо?")
     out, calls = run(["qwen/qwen3.8-27b"], resp)
-    assert out == "Що відомо?" and len(calls) == 2
+    assert out == "Що відомо?" and len(calls) == 3
+    assert calls[0]["reasoning_effort"] == "none" and calls[0]["max_tokens"] <= 800
 
 
 def test_error_raised_for_bad_key():

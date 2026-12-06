@@ -284,65 +284,33 @@ async def child_home(request: web.Request) -> web.Response:
 
 # ---------- API: домашка з Совою ----------
 
-def profile_text(child: sqlite3.Row) -> str:
-    """Що ми знаємо про дитину — щоб Сова підлаштовувала пояснення."""
-    lines = []
+def child_context(child: sqlite3.Row) -> str:
+    """Коротко про дитину (йде ПІСЛЯ незмінної інструкції, щоб та кешувалась)."""
     p = json.loads(child["profile"]) if child["profile"] else {}
+    lines = [f"CHILD: {child['name']}, grade {child['grade']}. Use the name sometimes, not every message."]
     if p.get("likes"):
-        lines.append("Любить: " + ", ".join(p["likes"]) + ".")
+        lines.append("Likes: " + ", ".join(p["likes"]))
     if p.get("favorite_game"):
-        lines.append(f"Улюблена гра/мультик/книжка: {p['favorite_game']}.")
-    if p.get("favorite_subject"):
-        lines.append(f"Улюблений предмет: {p['favorite_subject']}.")
-    if p.get("hard_subject"):
-        lines.append(f"Найважче дається: {p['hard_subject']}.")
+        lines.append("Favourite game/cartoon/book: " + p["favorite_game"])
     if p.get("learn_style"):
-        lines.append(f"Легше розуміє, коли: {p['learn_style']}.")
-    if p.get("when_stuck"):
-        lines.append(f"Коли не виходить: {p['when_stuck']}.")
+        lines.append("Understands best: " + p["learn_style"])
     notes = (child["notes"] or "").strip()
     if notes:
-        lines.append("Що вже помітили на попередніх заняттях:\n" + notes)
-    if not lines:
-        return ""
-    return ("ПРО ДИТИНУ (підлаштовуй під це приклади, пояснення й тон; бери приклади з її інтересів — "
-            "предмети, сюжети, герої її улюблених ігор чи казок, але без копіювання чужих текстів):\n" + "\n".join(lines))
-
-
-def child_context(child: sqlite3.Row) -> str:
-    return (
-        f"Дитину звати {child['name']}, {child['grade']} клас. Звертайся до неї на ім'я іноді, не в кожному повідомленні.\n"
-        + profile_text(child) + "\n"
-        "АСОЦІАЦІЇ — найважливіше: пояснюй через те, що дитині близько і зрозуміло — її інтереси, улюблену гру, "
-        "героїв, тварин, речі з дому й школи. Наприклад, якщо любить ігри з кубиками: «у тебе 3 ряди по 4 блоки»; "
-        "якщо тварин: «у котика 4 лапки». Перекладай задачу на мову її світу, а потім повертайся до шкільного запису.\n"
-        "НАОЧНІСТЬ — часто: на першому кроці і щоразу, коли дитина застрягла, додай схему. Застосунок сам її гарно намалює. "
-        "Пиши блоком ```visual та JSON одного з типів (лише умова, НІКОЛИ не підставляй відповідь — невідоме пиши \"?\"):\n"
-        '{"type":"objects","item":"block|apple|candy|star|coin|ball|flower|heart|fish|carrot","groups":[7,3],"op":["+"],"crossed":0} — предмети (до 40), crossed — скільки останніх забрали;\n'
-        '{"type":"base10","number":32,"crossed":{"tens":1,"ones":2}} — десятки й одиниці (числа до 999);\n'
-        '{"type":"numberline","from":0,"to":20,"start":7,"jumps":[3]} — числова пряма зі стрибками (мінус — назад);\n'
-        '{"type":"array","rows":3,"cols":4,"item":"star"} — ряди для множення;\n'
-        '{"type":"bar","whole":"?","parts":["12","20"],"label":"..."} — схема текстової задачі (ціле і частини);\n'
-        '{"type":"column","a":"345","b":"127","op":"+"} — стовпчик (+, −, ×);\n'
-        '{"type":"fraction","parts":4,"shaded":1,"shape":"circle|bar"} — дроби;\n'
-        '{"type":"word","syllables":["мо","л_","ко"],"stress":2} — склади, _ — пропущена літера, stress — номер складу з 0.\n'
-        "Предмет бери з інтересів дитини. Можна додати \"title\". Лише валідний JSON, без коментарів. Пояснення пиши поза блоком.\n"
-        "Звіт для батьків тут робить застосунок, тож сама його не пропонуй.\n"
-        "Дитина може в будь-який момент поставити своє питання — відповідай на нього просто, а потім повертайтесь до задачі.\n"
-        "Коли задачу розв'язано і дитина пояснила своїми словами — похвали і скажи натиснути «Готово!», "
-        "щоб отримати зірки і схожі задачі для закріплення."
-    )
+        lines.append("What helped before:\n" + "\n".join(notes.split("\n")[-4:]))
+    return "\n".join(lines)
 
 
 def session_history(sid: int) -> List[dict]:
     rows = db().execute("SELECT role, text, has_image FROM messages WHERE session_id=? ORDER BY id", (sid,)).fetchall()
     history = [{"role": r["role"], "content": r["text"]} for r in rows]
     image = _session_images.get(sid)
-    # Фото «важке» для безкоштовних лімітів: після кількох кроків Сова вже переказала задачу текстом
-    if image and history and len(history) <= 5:
-        first = history[0]
-        first["content"] = [image, {"type": "text", "text": first["content"]}]
-    return brain.trim(history, max_len=20)
+    # Фото «важке» для лімітів: після кількох кроків Сова вже переказала задачу текстом
+    if image and history and len(history) <= 3:
+        history[0]["content"] = [image, {"type": "text", "text": history[0]["content"]}]
+    if len(history) > 10:
+        # Пам'ять: умова задачі (+ переказ Сови) і останні 8 повідомлень
+        history = history[:2] + brain.trim(history[2:], max_len=8)
+    return history
 
 
 def image_block(data: dict) -> Optional[dict]:
