@@ -76,3 +76,28 @@ def test_error_raised_for_bad_key():
         assert "401" in str(e)
     else:
         raise AssertionError("мала бути помилка")
+
+
+def test_rate_limit_waits_and_retries(monkeypatch):
+    async def no_sleep(_):
+        return None
+    monkeypatch.setattr(brain.asyncio, "sleep", no_sleep)
+    def resp(j, n):
+        if n == 1:
+            return R(429, text='{"error":{"message":"Please try again in 917.14ms"}}')
+        return ok("Готово")
+    out, calls = run(["qwen/qwen3.8-27b"], resp)
+    assert out == "Готово" and len(calls) == 2
+
+
+def test_rate_limit_switches_to_backup_model(monkeypatch):
+    async def no_sleep(_):
+        return None
+    monkeypatch.setattr(brain.asyncio, "sleep", no_sleep)
+    def resp(j, n):
+        if j["model"] == "qwen/qwen3.8-27b":
+            return R(429, text='{"error":{"message":"Please try again in 40s"}}')
+        return ok("Запасна")
+    out, calls = run(["qwen/qwen3.8-27b", "openai/gpt-oss-120b"], resp)
+    assert out == "Запасна" and calls[-1]["model"] == "openai/gpt-oss-120b"
+    assert isinstance(calls[-1]["messages"][1]["content"], str)  # фото прибрано для текстової моделі

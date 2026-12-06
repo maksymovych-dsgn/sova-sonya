@@ -242,3 +242,14 @@ def test_voice_requires_audio(client):
     form.add_field("other", "x")
     status, _ = call(client, "post", "/api/voice", data=form)
     assert status == 400
+
+
+def test_app_uses_short_prompt_and_drops_photo_later(client):
+    _, ch = add_child(client)
+    sid = call(client, "post", "/api/homework/start",
+               json={"child_id": ch["id"], "text": "x", "image": "data:image/jpeg;base64,AAAA"})[1]["session_id"]
+    assert fake_model.calls[-1]["system"] == server.APP_PROMPT and len(server.APP_PROMPT) < 4000
+    for i in range(3):
+        call(client, "post", f"/api/homework/{sid}/say", json={"text": f"крок {i}"})
+    first = fake_model.calls[-1]["history"][0]["content"]
+    assert isinstance(first, str)  # після кількох кроків фото вже не надсилається

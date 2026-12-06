@@ -34,7 +34,9 @@ MODEL = {"claude": CLAUDE_MODEL, "groq": GROQ_MODEL or "auto", "gemini": GEMINI_
 OPENAI_KEY = os.getenv("OPENAI_API_KEY", "").strip()  # необов'язково, для голосу
 WHISPER_SIZE = os.getenv("WHISPER_MODEL", "small").strip()
 
-SYSTEM_PROMPT = (BASE_DIR / "prompt.md").read_text(encoding="utf-8")
+# Коротка інструкція (економить безкоштовні ліміти). Повна версія з поясненнями — prompt.md.
+SYSTEM_PROMPT = (BASE_DIR / "prompt_app.md").read_text(encoding="utf-8") + (
+    "\n\nУ чаті: на «/звіт» напиши батькам короткий звіт — що робили, що вийшло, де були труднощі, одна порада.")
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -136,6 +138,23 @@ async def groq_model() -> str:
     return choice
 
 
+GROQ_BACKUP = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"]
+
+
+async def _post_with_retry(url: str, payload: dict, headers: dict, tries: int = 3):
+    """Якщо Groq каже «зачекай кілька секунд» — чекаємо і пробуємо знову."""
+    for attempt in range(tries):
+        r = await http().post(url, json=payload, headers=headers)
+        if r.status_code != 429 or attempt == tries - 1:
+            return r
+        m = re.search(r"try again in ([\d.]+)(ms|s)", r.text)
+        wait = float(m.group(1)) / (1000 if m and m.group(2) == "ms" else 1) if m else 2.0
+        if wait > 12:
+            return r
+        await asyncio.sleep(wait + 0.3)
+    return r
+
+
 def _strip_images(messages: List[dict]) -> List[dict]:
     out = []
     for m in messages:
@@ -159,7 +178,7 @@ async def _call_groq(history: List[dict], system_text: str) -> str:
                "temperature": 0.6, "reasoning_format": "hidden"}
     headers = {"Authorization": f"Bearer {GROQ_KEY}"}
     url = "https://api.groq.com/openai/v1/chat/completions"
-    r = await http().post(url, json=payload, headers=headers)
+    r = await _post_with_retry(url, payload, headers)
     if r.status_code == 400 and "reasoning_format" in r.text:
         payload.pop("reasoning_format")
         r = await http().post(url, json=payload, headers=headers)
@@ -167,7 +186,18 @@ async def _call_groq(history: List[dict], system_text: str) -> str:
         log.warning("Модель %s не приймає фото — працюю без картинок", model)
         _groq_no_vision = True
         payload["messages"] = _strip_images(messages)
-        r = await http().post(url, json=payload, headers=headers)
+        r = await _post_with_retry(url, payload, headers)
+    if r.status_code == 429:
+        # У кожної моделі свій ліміт — пробуємо запасну текстову модель
+        for backup in GROQ_BACKUP:
+            if backup == model:
+                continue
+            log.warning("Ліміт %s вичерпано — пробую %s", model, backup)
+            alt = dict(payload, model=backup, messages=_strip_images(payload["messages"]))
+            alt.pop("reasoning_format", None)
+            r = await _post_with_retry(url, alt, headers, tries=1)
+            if r.status_code == 200:
+                break
     if r.status_code != 200:
         raise RuntimeError(f"Groq {r.status_code}: {r.text[:500]}")
     text = (r.json()["choices"][0]["message"].get("content") or "")

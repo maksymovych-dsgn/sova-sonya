@@ -23,7 +23,8 @@ from brain import log
 
 WEBAPP_DIR = brain.BASE_DIR / "webapp"
 DB_PATH = brain.BASE_DIR / "data.db"
-DEV_MODE = os.getenv("SOVA_DEV", "") == "1"  # лише для перевірки поза Telegram
+DEV_MODE = os.getenv("SOVA_DEV", "") == "1"
+APP_PROMPT = (brain.BASE_DIR / "prompt_app.md").read_text(encoding="utf-8")  # лише для перевірки поза Telegram
 
 AVATARS = ["🦊", "🐼", "🐰", "🐯", "🐸", "🦄", "🐻", "🐱", "🐶", "🐨"]
 
@@ -333,10 +334,11 @@ def session_history(sid: int) -> List[dict]:
     rows = db().execute("SELECT role, text, has_image FROM messages WHERE session_id=? ORDER BY id", (sid,)).fetchall()
     history = [{"role": r["role"], "content": r["text"]} for r in rows]
     image = _session_images.get(sid)
-    if image and history:
+    # Фото «важке» для безкоштовних лімітів: після кількох кроків Сова вже переказала задачу текстом
+    if image and history and len(history) <= 5:
         first = history[0]
         first["content"] = [image, {"type": "text", "text": first["content"]}]
-    return brain.trim(history)
+    return brain.trim(history, max_len=20)
 
 
 def image_block(data: dict) -> Optional[dict]:
@@ -352,7 +354,7 @@ def image_block(data: dict) -> Optional[dict]:
 
 async def sova_reply(sid: int, child: sqlite3.Row) -> str:
     try:
-        answer = await brain.call_model(session_history(sid), extra_system=child_context(child))
+        answer = await brain.call_model(session_history(sid), extra_system=child_context(child), system=APP_PROMPT)
     except Exception:
         log.exception("Помилка моделі (%s)", brain.PROVIDER)
         raise web.HTTPServiceUnavailable(
