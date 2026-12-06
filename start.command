@@ -44,14 +44,15 @@ until [[ "$token" =~ ^[0-9]{6,}:[A-Za-z0-9_-]{30,}$ ]]; do
 done
 set_value TELEGRAM_BOT_TOKEN "$token"
 
+# Мозок Сови: безкоштовний ключ Groq (якщо немає ключа Claude)
 if [ -z "$(get_value ANTHROPIC_API_KEY)" ]; then
-  key="$(get_value GEMINI_API_KEY)"
-  until [ ${#key} -ge 30 ] && [[ "$key" != *"/"* ]] && [[ "$key" != *" "* ]]; do
-    [ -n "$key" ] && echo "Це не схоже на ключ Gemini. Скопіюй його ще раз з aistudio.google.com."
-    read -r -p "Встав безкоштовний ключ Gemini (aistudio.google.com → Get API key) і натисни Enter: " key
+  key="$(get_value GROQ_API_KEY)"
+  until [[ "$key" =~ ^gsk_[A-Za-z0-9]{20,}$ ]]; do
+    [ -n "$key" ] && echo "Це не схоже на ключ Groq. Він починається з gsk_ — скопіюй ще раз."
+    read -r -p "Встав безкоштовний ключ Groq (console.groq.com → API Keys) і натисни Enter: " key
     key="$(echo "$key" | tr -d '[:space:]')"
   done
-  set_value GEMINI_API_KEY "$key"
+  set_value GROQ_API_KEY "$key"
 fi
 chmod 600 .env
 

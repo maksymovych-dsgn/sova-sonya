@@ -6,6 +6,7 @@
 import asyncio
 import logging
 import os
+import re
 from pathlib import Path
 from typing import List, Optional
 
@@ -19,9 +20,11 @@ ANTHROPIC_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
 CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-5").strip()
 GEMINI_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip()
-# Якщо є ключ Claude — працюємо на Claude, інакше на безкоштовному Gemini.
-PROVIDER = "claude" if ANTHROPIC_KEY else "gemini"
-MODEL = CLAUDE_MODEL if PROVIDER == "claude" else GEMINI_MODEL
+GROQ_KEY = os.getenv("GROQ_API_KEY", "").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "qwen/qwen3.6-27b").strip()
+# Порядок: Claude (якщо є ключ) → Groq (безкоштовно) → Gemini.
+PROVIDER = "claude" if ANTHROPIC_KEY else ("groq" if GROQ_KEY else "gemini")
+MODEL = {"claude": CLAUDE_MODEL, "groq": GROQ_MODEL, "gemini": GEMINI_MODEL}[PROVIDER]
 OPENAI_KEY = os.getenv("OPENAI_API_KEY", "").strip()  # необов'язково, для голосу
 WHISPER_SIZE = os.getenv("WHISPER_MODEL", "small").strip()
 
@@ -77,6 +80,45 @@ def to_gemini_format(history: List[dict]) -> List[dict]:
     return contents
 
 
+def to_openai_format(history: List[dict], system_text: str) -> List[dict]:
+    """Формат OpenAI-сумісних API (Groq)."""
+    messages = [{"role": "system", "content": system_text}]
+    for msg in history:
+        content = msg["content"]
+        if isinstance(content, list):
+            parts = []
+            for block in content:
+                if block["type"] == "image":
+                    mt = block["source"].get("media_type", "image/jpeg")
+                    parts.append({"type": "image_url",
+                                  "image_url": {"url": f"data:{mt};base64,{block['source']['data']}"}})
+                else:
+                    parts.append({"type": "text", "text": block["text"]})
+            content = parts
+        messages.append({"role": msg["role"], "content": content})
+    return messages
+
+
+async def _call_groq(history: List[dict], system_text: str) -> str:
+    payload = {
+        "model": GROQ_MODEL,
+        "messages": to_openai_format(history, system_text),
+        "max_tokens": 2500,
+        "temperature": 0.6,
+        "reasoning_format": "hidden",
+    }
+    headers = {"Authorization": f"Bearer {GROQ_KEY}"}
+    url = "https://api.groq.com/openai/v1/chat/completions"
+    r = await http().post(url, json=payload, headers=headers)
+    if r.status_code == 400 and "reasoning_format" in r.text:
+        payload.pop("reasoning_format")
+        r = await http().post(url, json=payload, headers=headers)
+    if r.status_code != 200:
+        raise RuntimeError(f"Groq {r.status_code}: {r.text[:500]}")
+    text = (r.json()["choices"][0]["message"].get("content") or "")
+    return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+
+
 async def call_model(history: List[dict], extra_system: str = "", system: Optional[str] = None) -> str:
     """Надсилає історію моделі й повертає текст відповіді."""
     system_text = (system if system is not None else SYSTEM_PROMPT)
@@ -91,6 +133,9 @@ async def call_model(history: List[dict], extra_system: str = "", system: Option
             messages=history,
         )
         return "".join(b.text for b in response.content if b.type == "text").strip()
+
+    if PROVIDER == "groq":
+        return await _call_groq(history, system_text)
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
     payload = {
