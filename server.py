@@ -114,8 +114,10 @@ async def auth_middleware(request: web.Request, handler):
 @web.middleware
 async def nocache_middleware(request: web.Request, handler):
     resp = await handler(request)
-    if not request.path.startswith("/api/"):
+    if request.path in ("/", "/index.html"):
         resp.headers["Cache-Control"] = "no-cache"
+    elif not request.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "public, max-age=300"
     return resp
 
 
@@ -511,6 +513,8 @@ async def practice_check(request: web.Request) -> web.Response:
 
 
 async def voice(request: web.Request) -> web.Response:
+    if not request.content_type.startswith("multipart/"):
+        return web.json_response({"error": "Немає запису"}, status=400)
     reader = await request.multipart()
     field = await reader.next()
     if field is None or field.name != "audio":

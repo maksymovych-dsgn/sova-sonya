@@ -197,9 +197,29 @@ async def start_tunnel(port: int) -> Optional[str]:
             pass
 
     asyncio.get_running_loop().create_task(drain())
-    # Даємо тунелю кілька секунд, щоб адреса почала відкриватися
-    await asyncio.sleep(4)
+    await wait_until_reachable(url)
     return url
+
+
+async def wait_until_reachable(url: str, timeout: int = 90) -> None:
+    """Нова адреса тунелю з'являється в інтернеті не миттєво — чекаємо, поки вона відкриється."""
+    import httpx
+
+    log.info("Чекаю, поки адреса мініапки стане доступною…")
+    deadline = asyncio.get_running_loop().time() + timeout
+    ok_in_row = 0
+    async with httpx.AsyncClient(timeout=10) as client:
+        while asyncio.get_running_loop().time() < deadline:
+            try:
+                r = await client.get(url + "/owl.svg")
+                ok_in_row = ok_in_row + 1 if r.status_code == 200 else 0
+            except Exception:
+                ok_in_row = 0
+            if ok_in_row >= 2:
+                log.info("Адреса мініапки працює ✅")
+                return
+            await asyncio.sleep(3)
+    log.warning("Адреса мініапки поки не відповідає — спробуй відкрити Сову за хвилинку.")
 
 
 # ---------- Налаштування бота ----------

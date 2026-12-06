@@ -4,9 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Сова Соня</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/nunito@5/index.css">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="style.css">
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/nunito@5/index.css" media="print" onload="this.media='all'">
+  <link rel="preload" href="owl.svg" as="image">
+  <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
 </head>
 <body data-theme="sky">
   <div class="decor" id="decor" aria-hidden="true"></div>
@@ -21,6 +23,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <input type="file" id="file-camera" accept="image/*" capture="environment" hidden>
   <input type="file" id="file-gallery" accept="image/*" hidden>
-  <script src="script.js"></script>
+  <script src="script.js" defer></script>
 </body>
 </html>

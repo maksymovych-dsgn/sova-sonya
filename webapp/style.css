@@ -188,7 +188,7 @@ p.lead { font-size: 17px; font-weight: 700; color: var(--ink-soft); line-height:
 .msg__img { display: block; max-width: 220px; max-height: 220px; border-radius: 14px; margin-bottom: 6px; }
 .visual {
   margin: 8px 0; padding: 12px 14px; border-radius: 16px; background: var(--soft); border: 2px dashed rgba(0,0,0,.08);
-  font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 20px; line-height: 1.5; white-space: pre-wrap; overflow-x: auto;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: clamp(15px, 4.6vw, 20px); line-height: 1.5; white-space: pre; overflow-x: auto;
 }
 .typing { display: inline-flex; gap: 5px; padding: 16px 18px; }
 .typing i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); opacity: .4; animation: typing 1.2s infinite; }
