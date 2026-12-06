@@ -44,15 +44,18 @@ until [[ "$token" =~ ^[0-9]{6,}:[A-Za-z0-9_-]{30,}$ ]]; do
 done
 set_value TELEGRAM_BOT_TOKEN "$token"
 
-# Мозок Сови: безкоштовний ключ Groq (якщо немає ключа Claude)
+# Мозок Сови: безкоштовний ключ Groq (gsk_...) або Gemini старого формату (AIza...), якщо немає ключа Claude
 if [ -z "$(get_value ANTHROPIC_API_KEY)" ]; then
-  key="$(get_value GROQ_API_KEY)"
-  until [[ "$key" =~ ^gsk_[A-Za-z0-9]{20,}$ ]]; do
-    [ -n "$key" ] && echo "Це не схоже на ключ Groq. Він починається з gsk_ — скопіюй ще раз."
-    read -r -p "Встав безкоштовний ключ Groq (console.groq.com → API Keys) і натисни Enter: " key
-    key="$(echo "$key" | tr -d '[:space:]')"
-  done
-  set_value GROQ_API_KEY "$key"
+  groq="$(get_value GROQ_API_KEY)"; gem="$(get_value GEMINI_API_KEY)"
+  if ! [[ "$groq" =~ ^gsk_[A-Za-z0-9]{20,}$ ]] && ! [[ "$gem" =~ ^AIza[A-Za-z0-9_-]{30,}$ ]]; then
+    while true; do
+      read -r -p "Встав ключ Groq (gsk_...) або Gemini (AIza...) і натисни Enter: " key
+      key="$(echo "$key" | tr -d '[:space:]')"
+      if [[ "$key" =~ ^gsk_[A-Za-z0-9]{20,}$ ]]; then set_value GROQ_API_KEY "$key"; break; fi
+      if [[ "$key" =~ ^AIza[A-Za-z0-9_-]{30,}$ ]]; then set_value GEMINI_API_KEY "$key"; break; fi
+      echo "Це не схоже ні на ключ Groq (починається з gsk_), ні на ключ Gemini (починається з AIza). Спробуй ще раз."
+    done
+  fi
 fi
 chmod 600 .env
 
