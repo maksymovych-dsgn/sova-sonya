@@ -179,7 +179,7 @@ p.lead { font-size: 17px; font-weight: 700; color: var(--ink-soft); line-height:
 .chat { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 12px; scroll-behavior: smooth; }
 .msg { display: flex; gap: 8px; align-items: flex-end; animation: rise .4s var(--ease) both; max-width: 100%; }
 .msg__owl { width: 40px; flex-shrink: 0; }
-.msg__bubble { padding: 12px 15px; border-radius: 22px; font-size: 17px; line-height: 1.45; font-weight: 600; box-shadow: var(--shadow-sm); overflow-wrap: anywhere; }
+.msg__bubble { min-width: 0; max-width: calc(100% - 48px); padding: 12px 15px; border-radius: 22px; font-size: 17px; line-height: 1.45; font-weight: 600; box-shadow: var(--shadow-sm); overflow-wrap: anywhere; }
 .msg--sova .msg__bubble { background: var(--card); border-bottom-left-radius: 6px; }
 .msg--kid { justify-content: flex-end; }
 .msg--kid .msg__bubble { background: var(--accent); color: #fff; border-bottom-right-radius: 6px; max-width: 82%; }
@@ -188,7 +188,7 @@ p.lead { font-size: 17px; font-weight: 700; color: var(--ink-soft); line-height:
 .msg__img { display: block; max-width: 220px; max-height: 220px; border-radius: 14px; margin-bottom: 6px; }
 .visual {
   margin: 8px 0; padding: 12px 14px; border-radius: 16px; background: var(--soft); border: 2px dashed rgba(0,0,0,.08);
-  font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: clamp(15px, 4.6vw, 20px); line-height: 1.5; white-space: pre; overflow-x: auto;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 20px; line-height: 1.45; white-space: pre; overflow-x: auto; max-width: 100%;
 }
 .typing { display: inline-flex; gap: 5px; padding: 16px 18px; }
 .typing i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); opacity: .4; animation: typing 1.2s infinite; }

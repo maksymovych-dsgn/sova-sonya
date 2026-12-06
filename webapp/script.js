@@ -101,6 +101,19 @@
     else if (!b.matches("[data-send],[data-mic],[data-sound]")) sound.tap();
   }, { passive: true });
 
+  // Малюнки Сови зменшуються, щоб завжди вміщатися в бульбашку цілими
+  function fitVisuals(root) {
+    $$(".visual", root).forEach((v) => {
+      let size = 20;
+      v.style.fontSize = size + "px";
+      while (v.scrollWidth > v.clientWidth + 1 && size > 10) {
+        size -= 1;
+        v.style.fontSize = size + "px";
+      }
+    });
+  }
+  window.addEventListener("resize", () => fitVisuals(document));
+
   const haptic = {
     ok() { sound.ok(); try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {} },
     bad() { sound.bad(); try { tg.HapticFeedback.notificationOccurred("error"); } catch (e) {} },
@@ -567,6 +580,7 @@
       return `<div class="msg msg--kid"><div class="msg__bubble">${img}${esc(m.text)}</div></div>`;
     };
     chat.innerHTML = messages.map(bubble).join("");
+    fitVisuals(chat);
     const scroll = () => { chat.scrollTop = chat.scrollHeight; };
     setTimeout(scroll, 30);
 
@@ -587,6 +601,7 @@
         $("#typing", chat).remove();
         sound.pop();
         chat.insertAdjacentHTML("beforeend", bubble({ role: "assistant", text: r.reply }));
+        fitVisuals(chat);
       } catch (err) {
         $("#typing", chat).remove();
         toast(err.message);
