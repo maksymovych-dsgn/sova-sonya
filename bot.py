@@ -49,42 +49,48 @@ _llm = None
 
 
 def llm():
-    """Створює клієнт потрібної моделі при першому зверненні."""
+    """Клієнт Claude (створюється при першому зверненні)."""
     global _llm
     if _llm is None:
-        if PROVIDER == "claude":
-            from anthropic import AsyncAnthropic
+        from anthropic import AsyncAnthropic
 
-            _llm = AsyncAnthropic(api_key=ANTHROPIC_KEY)
-        else:
-            from openai import AsyncOpenAI
-
-            _llm = AsyncOpenAI(
-                api_key=GEMINI_KEY,
-                base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
-            )
+        _llm = AsyncAnthropic(api_key=ANTHROPIC_KEY)
     return _llm
 
 
-def to_openai_format(history: list[dict]) -> list[dict]:
-    """Перекладає історію з формату Claude у формат, який розуміє Gemini."""
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+_http = None
+
+
+def http():
+    """HTTP-клієнт для Gemini (рідний API Google, приймає ключі AI Studio будь-якого формату)."""
+    global _http
+    if _http is None:
+        import httpx
+
+        _http = httpx.AsyncClient(timeout=60)
+    return _http
+
+
+def to_gemini_format(history: list[dict]) -> list[dict]:
+    """Перекладає історію з формату Claude у формат Gemini."""
+    contents = []
     for msg in history:
+        role = "model" if msg["role"] == "assistant" else "user"
         content = msg["content"]
+        parts = []
         if isinstance(content, list):
-            parts = []
             for block in content:
                 if block["type"] == "image":
-                    data = block["source"]["data"]
-                    parts.append({
-                        "type": "image_url",
-                        "image_url": {"url": f"data:image/jpeg;base64,{data}"},
-                    })
+                    parts.append({"inline_data": {
+                        "mime_type": block["source"].get("media_type", "image/jpeg"),
+                        "data": block["source"]["data"],
+                    }})
                 else:
-                    parts.append({"type": "text", "text": block["text"]})
-            content = parts
-        messages.append({"role": msg["role"], "content": content})
-    return messages
+                    parts.append({"text": block["text"]})
+        else:
+            parts.append({"text": content})
+        contents.append({"role": role, "parts": parts})
+    return contents
 
 
 async def call_model(history: list[dict]) -> str:
@@ -97,12 +103,18 @@ async def call_model(history: list[dict]) -> str:
         )
         return "".join(b.text for b in response.content if b.type == "text").strip()
 
-    response = await llm().chat.completions.create(
-        model=GEMINI_MODEL,
-        max_tokens=2000,  # із запасом: частину токенів модель витрачає на «подумати»
-        messages=to_openai_format(history),
-    )
-    return (response.choices[0].message.content or "").strip()
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    payload = {
+        "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+        "contents": to_gemini_format(history),
+        "generationConfig": {"maxOutputTokens": 2000},
+    }
+    r = await http().post(url, json=payload, headers={"x-goog-api-key": GEMINI_KEY})
+    if r.status_code != 200:
+        raise RuntimeError(f"Gemini {r.status_code}: {r.text[:500]}")
+    data = r.json()
+    parts = (data.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
+    return "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
 
 # Кнопки під полем вводу (працюють однаково на Android, iPhone і в десктопі)
 BTN_NEW = "📝 Нове завдання"
