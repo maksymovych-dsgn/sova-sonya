@@ -1120,6 +1120,15 @@
     const sec = render(`
       ${topbar("Для батьків")}
       <p class="lead" style="margin:0 4px 14px">Тут видно, як діти займаються, і що варто підтягнути.</p>
+      <div class="card setting">
+        <div class="setting__row">
+          <span class="setting__icon">🌙</span>
+          <span class="setting__text"><b>Вечірній звіт у Telegram</b><span>Щодня о 20:00 — якщо діти сьогодні займались</span></span>
+          <button class="switch ${state.user.report_enabled !== false ? "is-on" : ""}" data-report-toggle role="switch" aria-checked="${state.user.report_enabled !== false}" aria-label="Вечірній звіт"><i></i></button>
+        </div>
+        <button class="btn btn--ghost btn--small btn--block" data-report-now style="margin-top:12px">Надіслати звіт зараз</button>
+      </div>
+      <h2>Діти</h2>
       <div class="grid">${state.children.map((c) => `
         <button class="kid" data-report="${c.id}"><span class="kid__avatar">${esc(c.avatar)}</span>
           <span><span class="kid__name">${esc(c.name)}</span><div class="kid__meta">${c.grade} клас · ⭐ ${c.stars} · 🔥 ${c.streak}</div></span>
@@ -1128,6 +1137,26 @@
       </div>`);
     $$("[data-report]", sec).forEach((b) => b.onclick = () => go(report, state.children.find((c) => c.id === +b.dataset.report)));
     $("[data-add]", sec).onclick = () => go(childForm, null);
+    const sw = $("[data-report-toggle]", sec);
+    sw.onclick = async () => {
+      const on = !sw.classList.contains("is-on");
+      sw.classList.toggle("is-on", on);
+      sw.setAttribute("aria-checked", on);
+      try {
+        await api("/api/settings", { method: "PUT", body: { report_enabled: on } });
+        state.user.report_enabled = on;
+        toast(on ? "Звіт приходитиме щовечора о 20:00" : "Вечірній звіт вимкнено");
+      } catch (err) { sw.classList.toggle("is-on", !on); toast(err.message); }
+    };
+    $("[data-report-now]", sec).onclick = async (e) => {
+      e.target.disabled = true;
+      try {
+        await api("/api/report/send-now", { body: {} });
+        haptic.ok();
+        toast("Звіт надіслано в чат з ботом 📩");
+      } catch (err) { toast(err.message); }
+      e.target.disabled = false;
+    };
   }
 
   async function report(child) {
@@ -1212,5 +1241,8 @@
     try { tg.disableVerticalSwipes(); } catch (e) {}
     try { tg.BackButton.onClick(() => { haptic.tap(); back(); }); } catch (e) {}
   }
-  go(profiles);
+  // Кнопка «Відкрити повний звіт» з вечірнього повідомлення веде одразу до батьківської зони
+  Promise.resolve(go(profiles)).then(() => {
+    if (location.hash.indexOf("parents") !== -1 && state.user && state.children.length) go(parents);
+  });
 })();

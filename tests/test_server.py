@@ -272,3 +272,43 @@ def test_onboarding_flag(client):
     assert call(client, "post", "/api/onboarded", json={})[0] == 200
     assert call(client, "get", "/api/state")[1]["user"]["onboarded"] is True
     assert call(client, "get", "/api/state", uid=7)[1]["user"]["onboarded"] is False
+
+
+def test_evening_report_content_and_silence(client):
+    assert server.evening_report(42) is None  # немає дітей — немає звіту
+    _, ch = add_child(client)
+    assert server.evening_report(42) is None  # дитина є, але не займалась — мовчимо
+    sid = call(client, "post", "/api/homework/start", json={"child_id": ch["id"], "text": "x"})[1]["session_id"]
+    call(client, "post", f"/api/homework/{sid}/finish", json={})
+    tasks = call(client, "get", f"/api/practice/{ch['id']}")[1]["tasks"]
+    call(client, "post", f"/api/practice/check/{tasks[0]['id']}", json={"answer": "9", "attempt": 1})
+    call(client, "post", "/api/drills", json={"child_id": ch["id"], "mode": "mult", "total": 10, "first_try": 8,
+                                              "mistakes": ["7×8"], "stars": 8})
+    text = server.evening_report(42)
+    assert "Марійка" in text and "Задача про блоки" in text and "Розв'язала сама" in text
+    assert "Закріплення: 1 з 1" in text and "8 з 10" in text and "7×8" in text
+    assert server.evening_report(99) is None  # чужим батькам — нічого
+
+
+def test_report_settings_and_schedule_bookkeeping(client):
+    assert call(client, "get", "/api/settings")[1]["report_enabled"] is True
+    import datetime as dt
+    day = dt.date.today()
+    assert 42 in server.users_due_for_report(day)
+    server.mark_report_sent(42, day)
+    assert 42 not in server.users_due_for_report(day)  # другий раз за день не шлемо
+    call(client, "put", "/api/settings", json={"report_enabled": False})
+    assert 42 not in server.users_due_for_report(day + dt.timedelta(days=1))  # вимкнено — не шлемо
+
+
+def test_send_now_requires_activity_and_bot(client, monkeypatch):
+    status, body = call(client, "post", "/api/report/send-now", json={})
+    assert status == 400
+    _, ch = add_child(client)
+    call(client, "post", "/api/drills", json={"child_id": ch["id"], "mode": "addsub", "total": 10, "first_try": 9, "stars": 9})
+    sent = []
+    async def fake_sender(uid):
+        sent.append(uid)
+        return True
+    monkeypatch.setattr(server, "REPORT_SENDER", fake_sender)
+    assert call(client, "post", "/api/report/send-now", json={})[0] == 200 and sent == [42]

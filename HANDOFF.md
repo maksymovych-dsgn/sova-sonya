@@ -14,6 +14,9 @@
 - `webapp/` — мініапка: index.html + style.css + script.js, власні іконки `icons.svg`, сова `owl.svg`. Теми під інтереси: sky, blocks, space, fairy, animals, sport.
 - `start.command` — запуск на Маку: ставить бібліотеки, завантажує cloudflared, питає токен і ключ (з перевіркою формату).
 
+## Вечірній звіт
+Бот щодня о REPORT_HOUR (типово 20:00 за Києвом) надсилає батькам звіт по дітях, що займались (server.evening_report, bot.report_scheduler). Без занять — не надсилає. Вимикається в батьківській зоні.
+
 ## Перевірка поза Telegram
 `SOVA_DEV=1 .venv/bin/python server.py` → http://127.0.0.1:8080 (усі запити від тестового користувача).
 

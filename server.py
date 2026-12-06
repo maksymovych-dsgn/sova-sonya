@@ -53,14 +53,21 @@ def db() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS practice (
             id INTEGER PRIMARY KEY AUTOINCREMENT, child_id INTEGER, session_id INTEGER, topic TEXT,
             question TEXT, answer TEXT, hint TEXT, done INTEGER DEFAULT 0, correct INTEGER DEFAULT 0,
-            created TEXT);
+            created TEXT, solved TEXT);
         CREATE TABLE IF NOT EXISTS drills (
             id INTEGER PRIMARY KEY AUTOINCREMENT, child_id INTEGER, mode TEXT, grade INTEGER,
             total INTEGER, first_try INTEGER, mistakes TEXT, stars INTEGER, created TEXT);
         """)
         ucols = {r[1] for r in conn.execute("PRAGMA table_info(users)")}
+        pcols = {r[1] for r in conn.execute("PRAGMA table_info(practice)")}
+        if "solved" not in pcols:
+            conn.execute("ALTER TABLE practice ADD COLUMN solved TEXT")
         if "onboarded" not in ucols:
             conn.execute("ALTER TABLE users ADD COLUMN onboarded INTEGER DEFAULT 0")
+        if "report_enabled" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN report_enabled INTEGER DEFAULT 1")
+        if "last_report" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN last_report TEXT")
         cols = {r[1] for r in conn.execute("PRAGMA table_info(children)")}
         if "profile" not in cols:
             conn.execute("ALTER TABLE children ADD COLUMN profile TEXT")
@@ -195,9 +202,10 @@ async def get_state(request: web.Request) -> web.Response:
     rows = db().execute(
         "SELECT * FROM children WHERE user_id=? AND deleted=0 ORDER BY id", (request["user"]["id"],)
     ).fetchall()
-    urow = db().execute("SELECT onboarded FROM users WHERE id=?", (request["user"]["id"],)).fetchone()
+    urow = db().execute("SELECT onboarded, report_enabled FROM users WHERE id=?", (request["user"]["id"],)).fetchone()
     return web.json_response({
-        "user": {"first_name": request["user"].get("first_name", ""), "onboarded": bool(urow and urow["onboarded"])},
+        "user": {"first_name": request["user"].get("first_name", ""), "onboarded": bool(urow and urow["onboarded"]),
+                 "report_enabled": bool(urow["report_enabled"]) if urow else True},
         "children": [child_json(r) for r in rows],
         "avatars": AVATARS,
     })
@@ -488,7 +496,8 @@ async def practice_check(request: web.Request) -> web.Response:
     reveal = not ok and attempt >= 3
     if ok or reveal:
         conn = db()
-        conn.execute("UPDATE practice SET done=1, correct=? WHERE id=?", (1 if ok and attempt == 1 else 0, row["id"]))
+        conn.execute("UPDATE practice SET done=1, correct=?, solved=? WHERE id=?",
+                     (1 if ok and attempt == 1 else 0, now(), row["id"]))
         conn.commit()
     return web.json_response({
         "correct": ok,
@@ -620,6 +629,112 @@ async def report_advice(request: web.Request) -> web.Response:
     return web.json_response({"text": text})
 
 
+# ---------- Вечірній звіт для батьків ----------
+
+REPORT_SENDER = None  # бот підставляє сюди функцію надсилання (async, user_id -> bool)
+
+MONTHS = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня",
+          "вересня", "жовтня", "листопада", "грудня"]
+
+
+def _h(t) -> str:
+    return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _plural(n: int, one: str, few: str, many: str) -> str:
+    if n % 10 == 1 and n % 100 != 11:
+        return one
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return few
+    return many
+
+
+def child_day(child: sqlite3.Row, day: dt.date) -> Optional[str]:
+    """Блок звіту про одну дитину за день (HTML для Telegram) або None, якщо занять не було."""
+    conn = db()
+    d = day.isoformat()
+    sessions = conn.execute(
+        "SELECT s.* FROM sessions s WHERE s.child_id=? AND EXISTS (SELECT 1 FROM messages m WHERE m.session_id=s.id "
+        "AND m.role='user' AND substr(m.created,1,10)=?) ORDER BY s.id", (child["id"], d)).fetchall()
+    drills = conn.execute("SELECT * FROM drills WHERE child_id=? AND substr(created,1,10)=? ORDER BY id",
+                          (child["id"], d)).fetchall()
+    # закріплення рахуємо за днем розв'язання
+    pr = conn.execute("SELECT COUNT(*) n, COALESCE(SUM(correct),0) ok FROM practice WHERE child_id=? AND done=1 "
+                      "AND substr(COALESCE(solved,''),1,10)=?", (child["id"], d)).fetchone()
+    if not sessions and not drills and not pr["n"]:
+        return None
+
+    lines = [f"{_h(child['avatar'])} <b>{_h(child['name'])}</b> ({child['grade']} клас)"]
+    if sessions:
+        done = [x for x in sessions if x["status"] == "done"]
+        lines.append(f"📚 Домашка: {len(done)} {_plural(len(done), 'задача', 'задачі', 'задач')}"
+                     + (f", ще {len(sessions) - len(done)} не завершено" if len(sessions) > len(done) else ""))
+        for x in done[:5]:
+            summary = f" — {_h(x['summary'])}" if x["summary"] else ""
+            lines.append(f"  • {_h(x['title'] or 'Задача')}{summary}")
+    if pr["n"]:
+        lines.append(f"🎯 Закріплення: {pr['ok']} з {pr['n']} правильно з першої спроби")
+    hard = []
+    for x in drills:
+        lines.append(f"⚡ Тренажер, {_h(DRILL_NAMES.get(x['mode'], x['mode']).lower())}: "
+                     f"{x['first_try']} з {x['total']} з першої спроби")
+        hard += json.loads(x["mistakes"] or "[]")
+    if hard:
+        lines.append("🤔 Варто повторити: " + ", ".join(_h(h) for h in list(dict.fromkeys(hard))[:5]))
+    st = streak(child["id"])
+    lines.append(f"⭐ Усього зірок: {stars(child['id'])}" + (f" · 🔥 {st} {_plural(st, 'день', 'дні', 'днів')} поспіль" if st > 1 else ""))
+    return "\n".join(lines)
+
+
+def evening_report(user_id: int, day: Optional[dt.date] = None) -> Optional[str]:
+    """Повний вечірній звіт для батьків або None, якщо сьогодні ніхто не займався."""
+    day = day or today()
+    kids = db().execute("SELECT * FROM children WHERE user_id=? AND deleted=0 ORDER BY id", (user_id,)).fetchall()
+    blocks = [b for b in (child_day(c, day) for c in kids) if b]
+    if not blocks:
+        return None
+    head = f"🦉 <b>Вечірній звіт · {day.day} {MONTHS[day.month - 1]}</b>"
+    return head + "\n\n" + "\n\n".join(blocks)
+
+
+def users_due_for_report(day: dt.date) -> List[int]:
+    rows = db().execute(
+        "SELECT id FROM users WHERE COALESCE(report_enabled,1)=1 AND COALESCE(last_report,'')<>?", (day.isoformat(),)
+    ).fetchall()
+    return [r["id"] for r in rows]
+
+
+def mark_report_sent(user_id: int, day: dt.date) -> None:
+    conn = db()
+    conn.execute("UPDATE users SET last_report=? WHERE id=?", (day.isoformat(), user_id))
+    conn.commit()
+
+
+async def get_settings(request: web.Request) -> web.Response:
+    row = db().execute("SELECT report_enabled FROM users WHERE id=?", (request["user"]["id"],)).fetchone()
+    return web.json_response({"report_enabled": bool(row["report_enabled"]) if row else True})
+
+
+async def put_settings(request: web.Request) -> web.Response:
+    data = await request.json()
+    conn = db()
+    conn.execute("UPDATE users SET report_enabled=? WHERE id=?",
+                 (1 if data.get("report_enabled") else 0, request["user"]["id"]))
+    conn.commit()
+    return await get_settings(request)
+
+
+async def send_report_now(request: web.Request) -> web.Response:
+    if evening_report(request["user"]["id"]) is None:
+        return web.json_response({"error": "Сьогодні ще не було занять — звіту поки нема про що 🦉"}, status=400)
+    if REPORT_SENDER is None:
+        return web.json_response({"error": "Бот зараз не підключений"}, status=503)
+    ok = await REPORT_SENDER(request["user"]["id"])
+    if not ok:
+        return web.json_response({"error": "Не вдалося надіслати. Напиши боту /start і спробуй ще раз."}, status=502)
+    return web.json_response({"ok": True})
+
+
 # ---------- Запуск ----------
 
 async def index(request: web.Request) -> web.FileResponse:
@@ -632,6 +747,9 @@ def make_app() -> web.Application:
         web.get("/", index),
         web.get("/api/state", get_state),
         web.post("/api/onboarded", mark_onboarded),
+        web.get("/api/settings", get_settings),
+        web.put("/api/settings", put_settings),
+        web.post("/api/report/send-now", send_report_now),
         web.post("/api/children", add_child),
         web.put("/api/children/{cid}", edit_child),
         web.delete("/api/children/{cid}", delete_child),

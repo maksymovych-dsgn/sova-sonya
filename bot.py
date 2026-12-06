@@ -6,6 +6,7 @@
 
 import asyncio
 import base64
+import datetime as dt
 import os
 import re
 import shutil
@@ -31,6 +32,7 @@ import server
 from brain import log
 
 PORT = int(os.getenv("PORT", "8787"))
+REPORT_HOUR = int(os.getenv("REPORT_HOUR", "20"))  # о котрій годині (за Києвом) надсилати вечірній звіт
 WEBAPP_URL: Optional[str] = None  # з'являється після запуску тунелю
 
 BTN_APP = "🦉 Відкрити Сову"
@@ -162,6 +164,52 @@ async def on_webapp_data(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     await send(update, "Чудово позаймались! 🌟 Прогрес збережено у застосунку.")
 
 
+# ---------- Вечірній звіт ----------
+
+def kyiv_now() -> dt.datetime:
+    try:
+        from zoneinfo import ZoneInfo
+        return dt.datetime.now(ZoneInfo("Europe/Kyiv"))
+    except Exception:
+        return dt.datetime.now()
+
+
+async def send_evening_report(app: Application, user_id: int, day: Optional[dt.date] = None) -> bool:
+    text = server.evening_report(user_id, day)
+    if not text:
+        return False
+    markup = None
+    if WEBAPP_URL:
+        markup = InlineKeyboardMarkup([[InlineKeyboardButton(
+            "📊 Відкрити повний звіт", web_app=WebAppInfo(url=WEBAPP_URL + "#parents"))]])
+    try:
+        await app.bot.send_message(user_id, text, parse_mode="HTML", reply_markup=markup,
+                                   disable_web_page_preview=True)
+        return True
+    except Exception:
+        log.exception("Не вдалося надіслати вечірній звіт користувачу %s", user_id)
+        return False
+
+
+async def report_scheduler(app: Application) -> None:
+    """Раз на хвилину перевіряє, чи настав час вечірнього звіту."""
+    while True:
+        try:
+            now = kyiv_now()
+            if REPORT_HOUR <= now.hour < 23:
+                day = now.date()
+                for uid in server.users_due_for_report(day):
+                    if server.evening_report(uid, day) is None:
+                        continue  # сьогодні не займались — нічого не надсилаємо
+                    if await send_evening_report(app, uid, day):
+                        server.mark_report_sent(uid, day)
+                        log.info("Вечірній звіт надіслано користувачу %s", uid)
+                    await asyncio.sleep(0.2)
+        except Exception:
+            log.exception("Помилка в розкладі вечірніх звітів")
+        await asyncio.sleep(60)
+
+
 # ---------- Тунель Cloudflare ----------
 
 _tunnel_proc: Optional[asyncio.subprocess.Process] = None
@@ -276,12 +324,19 @@ async def run() -> None:
             await setup_bot(app)
             await app.start()
             await app.updater.start_polling(allowed_updates=Update.ALL_TYPES)
+
+            async def send_now(user_id: int) -> bool:
+                return await send_evening_report(app, user_id)
+            server.REPORT_SENDER = send_now
+            scheduler = asyncio.get_running_loop().create_task(report_scheduler(app))
+            log.info("Вечірній звіт батькам: щодня о %s:00 за Києвом", REPORT_HOUR)
             log.info("Сова Соня запущена, модель: %s (%s)", brain.MODEL, brain.PROVIDER)
             if WEBAPP_URL:
                 log.info("Мініапка: %s (кнопка «Сова 🦉» у боті вже веде сюди)", WEBAPP_URL)
             try:
                 await asyncio.Event().wait()
             finally:
+                scheduler.cancel()
                 await app.updater.stop()
                 await app.stop()
     finally:
